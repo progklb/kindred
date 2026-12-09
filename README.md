@@ -8,9 +8,11 @@ A friendly personal family tree app for Mac and Windows.
 - Build the tree by clicking **Add parent / partner / child / sibling** on anyone.
 - A **family view** centred on one person: ancestors above, partners and
   siblings alongside, children and grandchildren below. Click anyone to centre on them.
+- **Photos** for each person: a portrait plus a collection with descriptions,
+  dates and who's in each one. Add them with a button or drag them in.
 - Forgiving dates: type `1950`, `Mar 1950`, `12/03/1950` or `about 1925`.
 - **Undo/redo**, automatic saving, search, and light/dark themes (or follow the system).
-- **Export/import** as readable JSON that's documented for people and AI tools
+- **Export/import** as readable JSON (plus a folder of photos) that's documented for people and AI tools
   ([docs/FORMAT.md](docs/FORMAT.md)).
 
 ## Running it
@@ -57,7 +59,8 @@ family through the interface and saves screenshots.
 
 ## Where your trees live
 
-Each tree is one file named `<id>.kindred.json` in the app's data folder (the
+Each tree is one file named `<id>.kindred.json`, with its photos in a
+`<id>.media` folder beside it, in the app's data folder (the
 "Show where trees are stored" button on the home screen opens it). The previous
 save is kept alongside as `.bak`. Deleting a tree moves it to the Trash /
 Recycle Bin.
