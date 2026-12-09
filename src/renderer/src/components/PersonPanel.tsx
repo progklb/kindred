@@ -1,9 +1,9 @@
-import type { FamilyTree, Id, LifeEvent, Partnership, PartnershipKind, Person } from '@shared/model'
+import type { FamilyTree, Id, LifeEvent, MediaItem, Partnership, PartnershipKind, Person } from '@shared/model'
 import { formatEventDate } from '@shared/dates'
-import { mediaUrl } from '@shared/media'
-import { childrenOf, displayName, findPartnership, lifespan, mediaForPerson, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
-import { useState } from 'react'
+import { childrenOf, collectionsForPerson, displayName, findPartnership, lifespan, mediaForPerson, mediaInCollection, portraitsFor, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
+import { PhotoGrid } from './PhotoGrid'
 import { Icon } from './Icon'
 
 const PARTNER_KINDS: { value: PartnershipKind; label: string }[] = [
@@ -22,9 +22,10 @@ export interface PanelActions {
   onLinkExisting: () => void
   onUnlink: (relationshipId: Id, description: string) => void
   onPartnershipKind: (relationshipId: Id, kind: PartnershipKind) => void
-  onAddPhotos: () => void
-  onDropPhotos: (files: File[]) => void
-  onOpenPhoto: (mediaId: Id) => void
+  onAddPhotos: (collectionId?: Id) => void
+  onDropPhotos: (files: File[], collectionId?: Id) => void
+  onOpenPhoto: (mediaId: Id, list: MediaItem[]) => void
+  onNewCollection: () => void
 }
 
 function Fact({ label, value }: { label: string; value?: string }) {
@@ -67,7 +68,24 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
     tree.relationships.find((r) => r.type === 'parent-child' && r.parentId === parentId && r.childId === childId)!.id
   const name = displayName(person)
   const photos = mediaForPerson(tree, person.id)
+  const portraits = portraitsFor(tree, person)
+  const collections = collectionsForPerson(tree, person.id)
+  const [filter, setFilter] = useState<'all' | 'portraits' | Id>('all')
+  const filterCollection = collections.some((c) => c.id === filter) ? filter : undefined
+  const shown = filter === 'portraits' ? portraits : filterCollection ? mediaInCollection(tree, filterCollection) : photos
   const [dropping, setDropping] = useState(false)
+
+  // When a collection about this person is created, show it so new photos go straight in.
+  const seen = useRef<{ personId: Id; ids: Set<Id> } | null>(null)
+  useEffect(() => {
+    const ids = new Set(collections.map((c) => c.id))
+    const prev = seen.current
+    if (prev && prev.personId === person.id) {
+      const added = collections.find((c) => !prev.ids.has(c.id) && c.personIds.includes(person.id))
+      if (added) setFilter(added.id)
+    } else setFilter('all')
+    seen.current = { personId: person.id, ids }
+  }, [collections, person.id])
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
 
   return (
@@ -78,12 +96,12 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
         if (!hasFiles(e)) return
         e.preventDefault()
         setDropping(false)
-        actions.onDropPhotos([...e.dataTransfer.files])
+        actions.onDropPhotos([...e.dataTransfer.files], filterCollection)
       }}>
       {dropping && <div className="drop-hint">Drop photos to add them to {name}</div>}
       <div className="panel-head">
-        <button className={`panel-avatar-btn sex-${person.sex}`} title={photos.length ? 'Open portrait' : 'Add a photo'}
-          onClick={() => (person.portraitMediaId ? actions.onOpenPhoto(person.portraitMediaId) : actions.onAddPhotos())}>
+        <button className={`panel-avatar-btn sex-${person.sex}`} title={portraits.length ? 'Open portraits' : 'Add a photo'}
+          onClick={() => (portraits.length ? actions.onOpenPhoto(portraits[0].id, portraits) : actions.onAddPhotos())}>
           <Avatar tree={tree} person={person} className="panel-avatar" />
         </button>
         <div>
@@ -113,20 +131,28 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
       <section className="photos">
         <div className="section-head">
           <h3>Photos</h3>
-          <button className="add-link" onClick={actions.onAddPhotos}><Icon name="plus" size={14} /> Add photos</button>
+          <div className="row tight">
+            <button className="add-link" onClick={() => actions.onAddPhotos(filterCollection)}><Icon name="plus" size={14} /> Add</button>
+            <button className="add-link" onClick={actions.onNewCollection} title={`New collection about ${name}`}><Icon name="album" size={14} /> New collection</button>
+          </div>
         </div>
-        {photos.length ? (
-          <ul className="photo-grid">
-            {photos.map((m) => (
-              <li key={m.id}>
-                <button onClick={() => actions.onOpenPhoto(m.id)} title={m.description || 'Open photo'} className={m.id === person.portraitMediaId ? 'is-portrait' : ''}>
-                  <img src={mediaUrl(tree.id, m.file)} alt={m.description ?? ''} loading="lazy" draggable={false} />
-                </button>
-              </li>
+        {(photos.length > 0 || collections.length > 0) && (
+          <div className="filter-chips">
+            <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>All {photos.length}</button>
+            {portraits.length > 0 && <button className={filter === 'portraits' ? 'on' : ''} onClick={() => setFilter('portraits')}><Icon name="star" size={12} /> Portraits {portraits.length}</button>}
+            {collections.map((c) => (
+              <button key={c.id} className={filter === c.id ? 'on' : ''} onClick={() => setFilter(c.id)} title={c.description}>
+                {c.name} {mediaInCollection(tree, c.id).length}
+              </button>
             ))}
-          </ul>
+          </div>
+        )}
+        {shown.length ? (
+          <PhotoGrid tree={tree} photos={shown} portraitIds={person.portraitMediaIds} onOpen={(id) => actions.onOpenPhoto(id, shown)} />
         ) : (
-          <p className="muted small">No photos yet. Add some, or drag them onto this panel.</p>
+          <p className="muted small">
+            {filterCollection ? 'No photos in this collection yet. Add some, or drag them here.' : 'No photos yet. Add some, or drag them onto this panel. The first one becomes the portrait.'}
+          </p>
         )}
       </section>
 

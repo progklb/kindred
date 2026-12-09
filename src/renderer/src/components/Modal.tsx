@@ -1,6 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 import { Icon } from './Icon'
 
+/** Open modals, newest last, so Escape only closes the one on top. */
+const stack: symbol[] = []
+
 export function Modal({ title, onClose, children, footer, width = 520 }: {
   title: string
   onClose: () => void
@@ -9,9 +12,14 @@ export function Modal({ title, onClose, children, footer, width = 520 }: {
   width?: number
 }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const me = Symbol('modal')
+    stack.push(me)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stack[stack.length - 1] === me && onClose()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      stack.splice(stack.indexOf(me), 1)
+    }
   }, [onClose])
 
   return (

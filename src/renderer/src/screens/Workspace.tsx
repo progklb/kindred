@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ThemeSource } from '@shared/api'
-import type { FamilyTree, Id } from '@shared/model'
+import type { Collection, FamilyTree, Id, MediaItem } from '@shared/model'
 import type { AddPhotosResult } from '@shared/api'
 import {
-  addMedia, mediaForPerson, removeMedia, setPortrait, updateMedia,
+  addMedia, createCollection, removeCollection, removeMedia, setMainPortrait, setPortrait, updateCollection, updateMedia,
   addPerson, addRelative, displayName, emptyPersonDraft, lifespan, linkParentChild, linkPartners, parentsOf,
   partnersOf, personById, removePerson, removeRelationship, searchPeople, setHomePerson, updatePartnership,
   updatePerson, type PersonDraft, type RelativeRole
@@ -13,7 +13,9 @@ import { Icon } from '../components/Icon'
 import { LinkPersonDialog } from '../components/LinkPersonDialog'
 import { PersonForm } from '../components/PersonForm'
 import { PersonPanel } from '../components/PersonPanel'
-import { PhotoViewer } from '../components/PhotoViewer'
+import { PhotoViewer, type PhotoEdit } from '../components/PhotoViewer'
+import { CollectionDialog, type CollectionDraft } from '../components/CollectionDialog'
+import { PhotoLibrary, type LibraryView } from './PhotoLibrary'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useUi } from '../components/Ui'
 import { useTreeDoc } from '../state/useTreeDoc'
@@ -38,7 +40,11 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
   const [focusId, setFocusId] = useState<Id | undefined>(initial.homePersonId ?? initial.people[0]?.id)
   const [form, setForm] = useState<FormState | null>(null)
   const [linking, setLinking] = useState(false)
-  const [viewing, setViewing] = useState<Id | null>(null)
+  const [mode, setMode] = useState<'tree' | 'photos'>('tree')
+  const [libraryView, setLibraryView] = useState<LibraryView>({ kind: 'all' })
+  /** The open photo, the list the arrows step through, and whose panel it came from. */
+  const [viewing, setViewing] = useState<{ id: Id; list: Id[]; personId?: Id } | null>(null)
+  const [collectionForm, setCollectionForm] = useState<{ editing?: Collection; personIds?: Id[] } | null>(null)
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -127,18 +133,71 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
     }
   }
 
-  const addPhotos = async (pending: Promise<AddPhotosResult>) => {
-    if (!focus) return
+  /** Adds stored photos to the tree, tagged with a person and/or placed in a collection. */
+  const addPhotos = async (pending: Promise<AddPhotosResult>, opts: { personId?: Id; collectionId?: Id }) => {
     try {
       const { items, skipped } = await pending
       if (items.length) {
-        apply((t) => addMedia(t, items, focus.id))
-        ui.toast(`Added ${items.length} photo${items.length === 1 ? '' : 's'} to ${displayName(focus)}.`, 'success')
+        apply((t) => addMedia(t, items, opts))
+        const who = personById(tree, opts.personId)
+        const where = tree.collections.find((c) => c.id === opts.collectionId)
+        const target = [who && displayName(who), where && `“${where.name}”`].filter(Boolean).join(' in ')
+        ui.toast(`Added ${items.length} photo${items.length === 1 ? '' : 's'}${target ? ` to ${target}` : ''}.`, 'success')
       }
       if (skipped.length) ui.toast(`Skipped ${skipped.join(', ')}: only JPEG, PNG, GIF, WebP and AVIF images are supported.`, 'error')
     } catch (err) {
       ui.toast(`Couldn't add photos: ${(err as Error).message}`, 'error')
     }
+  }
+  const choosePhotos = (opts: { personId?: Id; collectionId?: Id }) => addPhotos(api.choosePhotos(tree.id), opts)
+  const dropPhotos = (files: File[], opts: { personId?: Id; collectionId?: Id }) =>
+    addPhotos(api.addPhotoFiles(tree.id, files.map((f) => api.pathForFile(f)).filter(Boolean)), opts)
+
+  const openPhoto = (id: Id, list: MediaItem[], personId?: Id) => setViewing({ id, list: list.map((m) => m.id), personId })
+
+  const savePhoto = (id: Id, edit: PhotoEdit) =>
+    apply((t) => edit.portraits.reduce((acc, p) => setPortrait(acc, p.personId, id, p.isPortrait), updateMedia(t, id, edit.patch)))
+
+  const saveCollection = (draft: CollectionDraft) => {
+    const editing = collectionForm?.editing
+    if (editing) {
+      apply((t) => updateCollection(t, editing.id, draft))
+    } else {
+      let id = ''
+      apply((t) => {
+        const r = createCollection(t, draft.name, draft)
+        id = r.collection.id
+        return r.tree
+      })
+      if (mode === 'photos') setLibraryView({ kind: 'collection', id })
+      else ui.toast(`Created “${draft.name.trim()}”. Photos you add now go straight into it.`, 'success')
+    }
+    setCollectionForm(null)
+  }
+
+  const deleteCollection = async (c: Collection) => {
+    const ok = await ui.confirm({
+      title: 'Delete collection?',
+      message: <>This deletes the collection “{c.name}”. Its photos stay in the tree. You can undo with ⌘Z / Ctrl+Z.</>,
+      confirmLabel: 'Delete collection',
+      danger: true
+    })
+    if (!ok) return
+    apply((t) => removeCollection(t, c.id))
+    setLibraryView({ kind: 'all' })
+  }
+
+  /** Used by the photo viewer's "New collection…" option. */
+  const quickCollection = async (): Promise<Id | null> => {
+    const name = await ui.prompt({ title: 'New photo collection', label: 'Name', placeholder: "e.g. Family photos, Dad's youth", confirmLabel: 'Create' })
+    if (!name) return null
+    let id = ''
+    apply((t) => {
+      const r = createCollection(t, name)
+      id = r.collection.id
+      return r.tree
+    })
+    return id
   }
 
   const deletePhoto = async (mediaId: Id) => {
@@ -177,6 +236,10 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
             <Icon name="back" /> My trees
           </button>
           <h1 className="tree-title">{tree.name}</h1>
+          <div className="segmented mode-switch no-drag" role="tablist">
+            <button role="tab" aria-selected={mode === 'tree'} className={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')}><Icon name="tree" size={15} /> Family tree</button>
+            <button role="tab" aria-selected={mode === 'photos'} className={mode === 'photos' ? 'on' : ''} onClick={() => setMode('photos')}><Icon name="image" size={15} /> Photos</button>
+          </div>
           <span className={`save-status ${doc.status}`}>{statusText}</span>
         </div>
         <div className="topbar-right no-drag">
@@ -187,6 +250,18 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
         </div>
       </header>
 
+      {mode === 'photos' ? (
+        <div className="workspace-body">
+          <PhotoLibrary tree={tree} view={libraryView} onView={setLibraryView}
+            onOpen={(id, list) => openPhoto(id, list)}
+            onAddPhotos={(collectionId) => choosePhotos({ collectionId })}
+            onDropPhotos={(files, collectionId) => dropPhotos(files, { collectionId })}
+            onNewCollection={() => setCollectionForm({})}
+            onEditCollection={(c) => setCollectionForm({ editing: c })}
+            onDeleteCollection={deleteCollection}
+            onGoToPerson={(id) => { setFocusId(id); setMode('tree') }} />
+        </div>
+      ) : (
       <div className="workspace-body">
         <nav className="sidebar">
           <div className="search">
@@ -242,22 +317,30 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
               if (ok) apply((t) => removeRelationship(t, relId))
             },
             onPartnershipKind: (relId, kind) => apply((t) => updatePartnership(t, relId, { kind })),
-            onAddPhotos: () => addPhotos(api.choosePhotos(tree.id)),
-            onDropPhotos: (files) => addPhotos(api.addPhotoFiles(tree.id, files.map((f) => api.pathForFile(f)).filter(Boolean))),
-            onOpenPhoto: setViewing
+            onAddPhotos: (collectionId) => choosePhotos({ personId: focus.id, collectionId }),
+            onDropPhotos: (files, collectionId) => dropPhotos(files, { personId: focus.id, collectionId }),
+            onOpenPhoto: (id, list) => openPhoto(id, list, focus.id),
+            onNewCollection: () => setCollectionForm({ personIds: [focus.id] })
           }} />
         )}
       </div>
+      )}
 
       {form && formProps && <PersonForm key={JSON.stringify(form)} {...formProps} onSave={saveForm} onCancel={() => setForm(null)} />}
-      {viewing && focus && tree.media.some((m) => m.id === viewing) && (
-        <PhotoViewer key={viewing} tree={tree} media={tree.media.find((m) => m.id === viewing)!} personId={focus.id}
-          photos={mediaForPerson(tree, focus.id)}
-          onSave={(id, patch) => apply((t) => updateMedia(t, id, patch))}
-          onSetPortrait={(mediaId) => apply((t) => setPortrait(t, focus.id, mediaId))}
+      {viewing && tree.media.some((m) => m.id === viewing.id) && (
+        <PhotoViewer key={viewing.id} tree={tree} media={tree.media.find((m) => m.id === viewing.id)!}
+          contextPersonId={viewing.personId}
+          photos={viewing.list.map((id) => tree.media.find((m) => m.id === id)).filter((m): m is MediaItem => !!m)}
+          onSave={savePhoto}
+          onMakeMain={(personId, mediaId) => apply((t) => setMainPortrait(t, personId, mediaId))}
+          onNewCollection={quickCollection}
           onDelete={deletePhoto}
-          onNavigate={setViewing}
+          onNavigate={(id) => setViewing({ ...viewing, id })}
           onClose={() => setViewing(null)} />
+      )}
+      {collectionForm && (
+        <CollectionDialog tree={tree} initial={collectionForm.editing ?? { personIds: collectionForm.personIds }}
+          onSave={saveCollection} onCancel={() => setCollectionForm(null)} />
       )}
       {linking && focus && (
         <LinkPersonDialog tree={tree} anchor={focus} onCancel={() => setLinking(false)}
