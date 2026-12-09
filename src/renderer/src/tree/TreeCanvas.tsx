@@ -8,6 +8,12 @@ interface View { x: number; y: number; k: number }
 const MIN_K = 0.3
 const MAX_K = 2
 
+/** Cards show first name + surname; the full name is in the tooltip and side panel. */
+function shortName(p: Person): string {
+  const first = p.givenNames.trim().split(/\s+/)[0] ?? ''
+  return [first, p.surname.trim()].filter(Boolean).join(' ') || displayName(p)
+}
+
 function initials(p: Person): string {
   const parts = [p.givenNames.split(/\s+/)[0], p.surname].filter(Boolean)
   return parts.map((s) => s[0]!.toUpperCase()).join('') || '?'
@@ -40,9 +46,13 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
     window.setTimeout(() => setAnimate(false), 360)
   }, [])
 
+  /** Focus person centred horizontally; vertically the whole family if it fits, else the focus. */
   const centerOnFocus = useCallback((k = view.k) => {
-    glide({ k, x: size.w / 2 - layout.focusCenter.x * k, y: size.h * 0.52 - layout.focusCenter.y * k })
-  }, [glide, layout.focusCenter.x, layout.focusCenter.y, size.w, size.h, view.k])
+    const b = layout.bounds
+    const fitsTall = (b.maxY - b.minY) * k < size.h - 120
+    const cy = fitsTall ? (b.minY + b.maxY) / 2 : layout.focusCenter.y
+    glide({ k, x: size.w / 2 - layout.focusCenter.x * k, y: size.h / 2 - cy * k })
+  }, [glide, layout.bounds, layout.focusCenter.x, layout.focusCenter.y, size.w, size.h, view.k])
 
   const fit = useCallback(() => {
     const b = layout.bounds
@@ -114,14 +124,14 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
           n.person ? (
             <button
               key={n.key}
-              className={`person-card sex-${n.person.sex} role-${n.role} ${n.person.id === selectedId ? 'selected' : ''} ${n.person.isLiving ? '' : 'deceased'}`}
+              className={`person-card sex-${n.person.sex} role-${n.role} ${n.person.id === selectedId ? 'selected' : ''} ${n.person.isLiving ? '' : 'deceased'} ${n.person.id === tree.homePersonId ? 'is-home' : ''}`}
               style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: CARD_W, height: CARD_H }}
               onClick={clicked(() => onSelect(n.person!.id))}
               title={`${displayName(n.person)} — click to centre the tree here`}
             >
               <span className="avatar">{initials(n.person)}</span>
               <span className="card-text">
-                <span className="card-name">{displayName(n.person)}</span>
+                <span className="card-name">{shortName(n.person)}</span>
                 <span className="card-dates">{lifespan(n.person) || ' '}</span>
               </span>
               {n.person.id === tree.homePersonId && <span className="home-badge" title="Home person"><Icon name="home" size={12} /></span>}
@@ -144,7 +154,7 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
         <button className="icon-btn" onClick={() => centerOnFocus(1)} title="Centre on selected person"><Icon name="target" /></button>
         <button className="btn btn-small" onClick={fit} title="Show the whole family view">Fit</button>
       </div>
-      <div className="canvas-hint">Click a person to centre the tree on them · drag or scroll to move · pinch or ⌘/Ctrl + scroll to zoom</div>
+      <div className="canvas-hint">Click someone to centre on them · drag to move · pinch or ⌘/Ctrl + scroll to zoom</div>
     </div>
   )
 }

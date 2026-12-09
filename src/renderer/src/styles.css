@@ -182,7 +182,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 .sex-other { --sex: var(--other); }
 .sex-unknown { --sex: var(--unknown); }
 
-.stage { flex: 1; position: relative; min-width: 0; }
+.stage { flex: 1; position: relative; min-width: 0; container-type: inline-size; }
+@container (max-width: 720px) { .canvas-hint { display: none; } }
 
 /* ---------- tree canvas ---------- */
 .tree-canvas {
@@ -216,6 +217,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 .card-text { display: flex; flex-direction: column; min-width: 0; }
 .card-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-dates { font-size: 12px; color: var(--muted); }
+.person-card.is-home { padding-right: 22px; }
 .home-badge { position: absolute; top: 5px; right: 7px; color: var(--brass); }
 .person-card.placeholder {
   justify-content: center; color: var(--muted); background: transparent; box-shadow: none;
@@ -230,7 +232,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 }
 .zoom-label { font-size: 12px; color: var(--muted); width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
 .divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
-.canvas-hint { position: absolute; left: 16px; top: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.canvas-hint { position: absolute; left: 16px; bottom: 26px; font-size: 12px; color: var(--muted); pointer-events: none; }
 
 /* ---------- person panel ---------- */
 .panel { width: 320px; flex-shrink: 0; overflow: auto; padding: 20px; border-left: 1px solid var(--border); background: var(--surface); }
@@ -311,5 +313,4 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 @media (max-width: 1100px) {
   .sidebar { width: 210px; }
   .panel { width: 280px; }
-  .canvas-hint { display: none; }
 }

@@ -9,7 +9,7 @@
 import type { FamilyTree, Id, Person } from '@shared/model'
 import { childrenByOtherParent, parentsOf, partnersOf, siblingsOf } from '@shared/ops'
 
-export const CARD_W = 184
+export const CARD_W = 200
 export const CARD_H = 64
 const H_GAP = 28
 const V_GAP = 72
