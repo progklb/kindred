@@ -5,7 +5,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 
 - File extension: `.kindred.json`
 - Format id: `"format": "kindred.family-tree"`
-- Current schema version: `2` (version 1 files, which had no photos, are upgraded automatically)
+- Current schema version: `3` (older files are upgraded automatically when imported or opened)
 - Machine-checkable schema: [`kindred-tree.schema.json`](kindred-tree.schema.json)
 - A complete example: [`example.kindred.json`](example.kindred.json)
 
@@ -14,7 +14,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 ```jsonc
 {
   "format": "kindred.family-tree",   // always this value
-  "schemaVersion": 2,                // layout version (see "Versioning")
+  "schemaVersion": 3,                // layout version (see "Versioning")
   "about": "A family tree exported from Kindred…",  // plain-English summary, ignored on import
   "exportedAt": "2026-12-09T20:00:00.000Z",
   "app": { "name": "Kindred", "version": "0.1.0" },
@@ -27,6 +27,7 @@ format, so a file can be read by a person, a script or an AI without the app.
     "people": [ /* Person */ ],
     "relationships": [ /* ParentChild or Partnership */ ],
     "media": [ /* Photo */ ],
+    "collections": [ /* Collection */ ],
     "createdAt": "…", "updatedAt": "…"
   }
 }
@@ -45,7 +46,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 | `isLiving` | yes | `false` means deceased, even without a death date. |
 | `birth`, `death` | no | Events (see below). |
 | `notes` | no | Free text. |
-| `portraitMediaId` | no | Id of a photo in `tree.media` used as their portrait. |
+| `portraitMediaIds` | no | Ids of photos in `tree.media` that are portraits of them, main portrait (shown on the tree) first. |
 | `createdAt`, `updatedAt` | no | ISO timestamps. |
 
 ## Events and dates
@@ -101,7 +102,8 @@ Keep the two together when copying or emailing an export (zip them up).
 ```json
 { "id": "med_4f1c2a9b0d3e7a11", "file": "med_4f1c2a9b0d3e7a11.jpg", "mimeType": "image/jpeg",
   "originalName": "Wedding 1979.jpg", "description": "Ruth and Tom's wedding, St Mary's, Swansea",
-  "date": "1979-08-18", "personIds": ["per_ruth", "per_tom"], "createdAt": "2026-12-09T20:00:00.000Z" }
+  "date": "1979-08-18", "personIds": ["per_ruth", "per_tom"], "collectionIds": ["col_wedding"],
+  "createdAt": "2026-12-09T20:00:00.000Z" }
 ```
 
 | Field | Required | Meaning |
@@ -113,6 +115,25 @@ Keep the two together when copying or emailing an export (zip them up).
 | `description` | no | Free text: who, where, the story behind it. |
 | `date`, `dateQualifier` | no | When it was taken, as a partial date (see above). |
 | `personIds` | yes | Everyone the photo shows or relates to. One photo can show several people. |
+| `collectionIds` | yes | Collections the photo is in (may be empty). A photo can be in several. |
+
+### Collections
+
+A collection is a named group of photos, such as "Family photos", "Dad's
+youth" or "Childhood memories". Photos join one through their `collectionIds`.
+
+```json
+{ "id": "col_youth", "name": "Dad's youth", "description": "Tom growing up in Bristol",
+  "personIds": ["per_tom"], "createdAt": "2026-12-09T20:00:00.000Z" }
+```
+
+`personIds` says who the collection is about; leave it empty for a
+collection about the whole family. Deleting a collection keeps its photos.
+
+### Portraits
+
+Any photo a person is tagged in can be one of their portraits, listed in that
+person's `portraitMediaIds`. The first is their main portrait, shown on the tree.
 
 ## Importing
 
@@ -132,7 +153,9 @@ On import Kindred checks the file and:
 When the layout changes, `schemaVersion` goes up by one and the app gains a
 migration step (`MIGRATIONS` in `src/shared/format.ts`) that upgrades the
 previous version. Old exports therefore keep importing into new versions of
-the app. A file with a *newer* version than the app understands is refused
+the app. History: v1 people and relationships; v2 added photos (`media`,
+single `portraitMediaId`); v3 added `collections`, `collectionIds` and
+several portraits (`portraitMediaIds`). A file with a *newer* version than the app understands is refused
 with a message asking you to update Kindred.
 
 ## Writing a file by hand (or with an AI)
@@ -142,8 +165,8 @@ The minimum valid file is:
 ```json
 {
   "format": "kindred.family-tree",
-  "schemaVersion": 2,
-  "tree": { "id": "my-tree", "name": "My tree", "people": [], "relationships": [], "media": [] }
+  "schemaVersion": 3,
+  "tree": { "id": "my-tree", "name": "My tree", "people": [], "relationships": [], "media": [], "collections": [] }
 }
 ```
 

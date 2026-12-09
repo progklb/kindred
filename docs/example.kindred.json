@@ -1,6 +1,6 @@
 {
   "format": "kindred.family-tree",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "about": "A family tree exported from Kindred. \"tree.people\" lists individuals; \"tree.relationships\" links them by id. A relationship is either type \"parent-child\" (parentId → childId) or type \"partnership\" (two partnerIds). Dates are partial ISO strings: \"YYYY\", \"YYYY-MM\" or \"YYYY-MM-DD\", with an optional dateQualifier (exact, about, before, after). Full spec: docs/FORMAT.md in the Kindred source.",
   "exportedAt": "2026-12-09T20:00:00.000Z",
   "app": { "name": "Kindred", "version": "0.1.0" },
@@ -31,6 +31,7 @@
       { "id": "rel_5", "type": "parent-child", "parentId": "per_alex", "childId": "per_maya", "kind": "biological" }
     ],
     "media": [],
+    "collections": [],
     "createdAt": "2026-12-09T20:00:00.000Z",
     "updatedAt": "2026-12-09T20:00:00.000Z"
   }

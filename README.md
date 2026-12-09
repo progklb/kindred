@@ -8,8 +8,9 @@ A friendly personal family tree app for Mac and Windows.
 - Build the tree by clicking **Add parent / partner / child / sibling** on anyone.
 - A **family view** centred on one person: ancestors above, partners and
   siblings alongside, children and grandchildren below. Click anyone to centre on them.
-- **Photos** for each person: a portrait plus a collection with descriptions,
-  dates and who's in each one. Add them with a button or drag them in.
+- **Photos**: give each person one or more portraits, describe and date
+  every photo, tag who's in it, and group photos into collections such as
+  "Family photos" or "Dad's youth". Browse everything in the Photos view.
 - Forgiving dates: type `1950`, `Mar 1950`, `12/03/1950` or `about 1925`.
 - **Undo/redo**, automatic saving, search, and light/dark themes (or follow the system).
 - **Export/import** as readable JSON (plus a folder of photos) that's documented for people and AI tools
