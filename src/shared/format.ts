@@ -1,0 +1,196 @@
+/**
+ * The Kindred file format: how a tree is written to disk, exported and imported.
+ *
+ * A file is a plain JSON "envelope" around one FamilyTree. The envelope says what
+ * it is (`format`), which version of the layout it uses (`schemaVersion`) and
+ * carries a short plain-English `about` note so a person or an AI reading the
+ * file cold can understand it. The full description is in docs/FORMAT.md and a
+ * machine-checkable JSON Schema is in docs/kindred-tree.schema.json.
+ *
+ * Changing the layout? Bump SCHEMA_VERSION and add a step to MIGRATIONS that
+ * upgrades the previous version, so old exports keep importing.
+ */
+import { isValidPartialDate } from './dates'
+import type { FamilyTree, LifeEvent, Person, Relationship } from './model'
+
+export const FORMAT_ID = 'kindred.family-tree'
+export const SCHEMA_VERSION = 1
+export const FILE_EXTENSION = '.kindred.json'
+
+export const ABOUT_TEXT =
+  'A family tree exported from Kindred. "tree.people" lists individuals; "tree.relationships" links them by id. ' +
+  'A relationship is either type "parent-child" (parentId → childId) or type "partnership" (two partnerIds). ' +
+  'Dates are partial ISO strings: "YYYY", "YYYY-MM" or "YYYY-MM-DD", with an optional dateQualifier ' +
+  '(exact, about, before, after). Full spec: docs/FORMAT.md in the Kindred source.'
+
+export interface KindredFile {
+  format: typeof FORMAT_ID
+  schemaVersion: number
+  about: string
+  exportedAt: string
+  app: { name: string; version: string }
+  tree: FamilyTree
+}
+
+export function toFile(tree: FamilyTree, appVersion: string): KindredFile {
+  return {
+    format: FORMAT_ID,
+    schemaVersion: SCHEMA_VERSION,
+    about: ABOUT_TEXT,
+    exportedAt: new Date().toISOString(),
+    app: { name: 'Kindred', version: appVersion },
+    tree
+  }
+}
+
+export function serialize(tree: FamilyTree, appVersion: string): string {
+  return JSON.stringify(toFile(tree, appVersion), null, 2) + '\n'
+}
+
+// ---------- reading ----------
+
+export class FormatError extends Error {}
+
+export interface ParseResult {
+  tree: FamilyTree
+  /** Non-fatal problems that were repaired, in plain English. */
+  warnings: string[]
+}
+
+/** Upgrade steps: MIGRATIONS[n] turns a version-n file into version n+1. */
+const MIGRATIONS: Record<number, (file: any) => any> = {}
+
+export function parseFile(text: string): ParseResult {
+  let data: any
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new FormatError('This file is not valid JSON, so it cannot be a Kindred tree.')
+  }
+  if (!data || typeof data !== 'object' || data.format !== FORMAT_ID) {
+    throw new FormatError(`This doesn't look like a Kindred tree file (expected "format": "${FORMAT_ID}").`)
+  }
+  let version = data.schemaVersion
+  if (!Number.isInteger(version) || version < 1) throw new FormatError('The file has no valid schemaVersion.')
+  if (version > SCHEMA_VERSION) {
+    throw new FormatError(`This file was made by a newer version of Kindred (schema ${version}). Please update the app.`)
+  }
+  while (version < SCHEMA_VERSION) {
+    data = MIGRATIONS[version](data)
+    version++
+  }
+  return validateTree(data.tree)
+}
+
+// ---------- validation ----------
+
+const SEXES = ['female', 'male', 'other', 'unknown']
+const QUALIFIERS = ['exact', 'about', 'before', 'after']
+const PARENT_KINDS = ['biological', 'adoptive', 'step', 'foster', 'unknown']
+const PARTNER_KINDS = ['marriage', 'civil-partnership', 'partnership', 'unknown']
+const END_REASONS = ['divorce', 'separation', 'death', 'unknown']
+
+const str = (v: unknown): v is string => typeof v === 'string'
+const optStr = (v: unknown) => (str(v) && v.trim() ? v : undefined)
+
+function cleanEvent(raw: any, where: string, warnings: string[]): LifeEvent | undefined {
+  if (raw == null) return undefined
+  if (typeof raw !== 'object') {
+    warnings.push(`${where}: ignored an event that wasn't an object.`)
+    return undefined
+  }
+  const ev: LifeEvent = {}
+  if (raw.date != null) {
+    if (str(raw.date) && isValidPartialDate(raw.date)) ev.date = raw.date
+    else warnings.push(`${where}: dropped unreadable date ${JSON.stringify(raw.date)}.`)
+  }
+  if (QUALIFIERS.includes(raw.dateQualifier)) ev.dateQualifier = raw.dateQualifier
+  if (optStr(raw.place)) ev.place = raw.place
+  return Object.keys(ev).length ? ev : undefined
+}
+
+/**
+ * Checks a tree object field by field. Structural problems (missing ids, wrong
+ * types) are fatal; small problems are repaired and reported as warnings.
+ */
+export function validateTree(raw: any): ParseResult {
+  const warnings: string[] = []
+  if (!raw || typeof raw !== 'object') throw new FormatError('The file has no "tree" object.')
+  if (!str(raw.id) || !raw.id) throw new FormatError('The tree has no id.')
+  if (!Array.isArray(raw.people)) throw new FormatError('"tree.people" must be a list.')
+  if (!Array.isArray(raw.relationships)) throw new FormatError('"tree.relationships" must be a list.')
+  const now = new Date().toISOString()
+
+  const people: Person[] = []
+  const ids = new Set<string>()
+  raw.people.forEach((p: any, i: number) => {
+    const where = `Person #${i + 1}`
+    if (!p || typeof p !== 'object' || !str(p.id) || !p.id) throw new FormatError(`${where} has no id.`)
+    if (ids.has(p.id)) throw new FormatError(`Two people share the id "${p.id}".`)
+    ids.add(p.id)
+    const person: Person = {
+      id: p.id,
+      givenNames: str(p.givenNames) ? p.givenNames : '',
+      surname: str(p.surname) ? p.surname : '',
+      sex: SEXES.includes(p.sex) ? p.sex : 'unknown',
+      isLiving: typeof p.isLiving === 'boolean' ? p.isLiving : p.death == null,
+      createdAt: str(p.createdAt) ? p.createdAt : now,
+      updatedAt: str(p.updatedAt) ? p.updatedAt : now
+    }
+    if (optStr(p.birthSurname)) person.birthSurname = p.birthSurname
+    if (optStr(p.nickname)) person.nickname = p.nickname
+    if (optStr(p.notes)) person.notes = p.notes
+    const birth = cleanEvent(p.birth, `${where} birth`, warnings)
+    const death = cleanEvent(p.death, `${where} death`, warnings)
+    if (birth) person.birth = birth
+    if (death) person.death = death
+    people.push(person)
+  })
+
+  const relationships: Relationship[] = []
+  const relIds = new Set<string>()
+  raw.relationships.forEach((r: any, i: number) => {
+    const where = `Relationship #${i + 1}`
+    if (!r || typeof r !== 'object' || !str(r.id) || !r.id || relIds.has(r.id)) {
+      warnings.push(`${where}: skipped because its id is missing or repeated.`)
+      return
+    }
+    if (r.type === 'parent-child') {
+      if (!ids.has(r.parentId) || !ids.has(r.childId) || r.parentId === r.childId) {
+        warnings.push(`${where}: skipped a parent-child link to someone who isn't in the tree.`)
+        return
+      }
+      relationships.push({ id: r.id, type: 'parent-child', parentId: r.parentId, childId: r.childId, kind: PARENT_KINDS.includes(r.kind) ? r.kind : 'unknown' })
+    } else if (r.type === 'partnership') {
+      const pair = r.partnerIds
+      if (!Array.isArray(pair) || pair.length !== 2 || !ids.has(pair[0]) || !ids.has(pair[1]) || pair[0] === pair[1]) {
+        warnings.push(`${where}: skipped a partnership that doesn't name two people in the tree.`)
+        return
+      }
+      const rel: Relationship = { id: r.id, type: 'partnership', partnerIds: [pair[0], pair[1]], kind: PARTNER_KINDS.includes(r.kind) ? r.kind : 'unknown' }
+      const start = cleanEvent(r.start, `${where} start`, warnings)
+      const end = cleanEvent(r.end, `${where} end`, warnings)
+      if (start) rel.start = start
+      if (end) rel.end = end
+      if (END_REASONS.includes(r.endReason)) rel.endReason = r.endReason
+      relationships.push(rel)
+    } else {
+      warnings.push(`${where}: skipped unknown type ${JSON.stringify(r.type)}.`)
+      return
+    }
+    relIds.add(r.id)
+  })
+
+  const tree: FamilyTree = {
+    id: raw.id,
+    name: optStr(raw.name) ?? 'Imported tree',
+    people,
+    relationships,
+    createdAt: str(raw.createdAt) ? raw.createdAt : now,
+    updatedAt: str(raw.updatedAt) ? raw.updatedAt : now
+  }
+  if (optStr(raw.description)) tree.description = raw.description
+  if (str(raw.homePersonId) && ids.has(raw.homePersonId)) tree.homePersonId = raw.homePersonId
+  else if (people.length) tree.homePersonId = people[0].id
+  return { tree, warnings }
+}
