@@ -2,6 +2,8 @@
 
 A friendly personal family tree app for Mac and Windows.
 
+![Kindred in light mode](docs/screenshot-light.png)
+
 - Keep several **separate trees** (for example one per side of the family).
 - Build the tree by clicking **Add parent / partner / child / sibling** on anyone.
 - A **family view** centred on one person: ancestors above, partners and
