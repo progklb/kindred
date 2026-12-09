@@ -1,0 +1,36 @@
+{
+  "format": "kindred.family-tree",
+  "schemaVersion": 1,
+  "about": "A family tree exported from Kindred. \"tree.people\" lists individuals; \"tree.relationships\" links them by id. A relationship is either type \"parent-child\" (parentId → childId) or type \"partnership\" (two partnerIds). Dates are partial ISO strings: \"YYYY\", \"YYYY-MM\" or \"YYYY-MM-DD\", with an optional dateQualifier (exact, about, before, after). Full spec: docs/FORMAT.md in the Kindred source.",
+  "exportedAt": "2026-12-09T20:00:00.000Z",
+  "app": { "name": "Kindred", "version": "0.1.0" },
+  "tree": {
+    "id": "tree_example",
+    "name": "Example family",
+    "description": "Three generations, for trying out import.",
+    "homePersonId": "per_alex",
+    "people": [
+      { "id": "per_alex", "givenNames": "Alex James", "surname": "Carter", "sex": "male", "isLiving": true,
+        "birth": { "date": "1984-06-02", "place": "Bristol, England" }, "createdAt": "2026-12-09T20:00:00.000Z", "updatedAt": "2026-12-09T20:00:00.000Z" },
+      { "id": "per_ruth", "givenNames": "Ruth", "surname": "Carter", "birthSurname": "Hughes", "sex": "female", "isLiving": true,
+        "birth": { "date": "1956", "place": "Swansea, Wales" }, "createdAt": "2026-12-09T20:00:00.000Z", "updatedAt": "2026-12-09T20:00:00.000Z" },
+      { "id": "per_tom", "givenNames": "Thomas", "surname": "Carter", "nickname": "Tom", "sex": "male", "isLiving": false,
+        "birth": { "date": "1953-11" }, "death": { "date": "2019", "dateQualifier": "about", "place": "Bristol, England" },
+        "notes": "Worked on the railways for 30 years.", "createdAt": "2026-12-09T20:00:00.000Z", "updatedAt": "2026-12-09T20:00:00.000Z" },
+      { "id": "per_gwen", "givenNames": "Gwen", "surname": "Hughes", "sex": "female", "isLiving": false,
+        "birth": { "date": "1930", "dateQualifier": "about" }, "createdAt": "2026-12-09T20:00:00.000Z", "updatedAt": "2026-12-09T20:00:00.000Z" },
+      { "id": "per_maya", "givenNames": "Maya", "surname": "Carter", "sex": "female", "isLiving": true,
+        "birth": { "date": "2015-03-21" }, "createdAt": "2026-12-09T20:00:00.000Z", "updatedAt": "2026-12-09T20:00:00.000Z" }
+    ],
+    "relationships": [
+      { "id": "rel_1", "type": "parent-child", "parentId": "per_ruth", "childId": "per_alex", "kind": "biological" },
+      { "id": "rel_2", "type": "parent-child", "parentId": "per_tom", "childId": "per_alex", "kind": "biological" },
+      { "id": "rel_3", "type": "partnership", "partnerIds": ["per_ruth", "per_tom"], "kind": "marriage",
+        "start": { "date": "1979-08-18", "place": "Swansea, Wales" }, "end": { "date": "2019" }, "endReason": "death" },
+      { "id": "rel_4", "type": "parent-child", "parentId": "per_gwen", "childId": "per_ruth", "kind": "biological" },
+      { "id": "rel_5", "type": "parent-child", "parentId": "per_alex", "childId": "per_maya", "kind": "biological" }
+    ],
+    "createdAt": "2026-12-09T20:00:00.000Z",
+    "updatedAt": "2026-12-09T20:00:00.000Z"
+  }
+}

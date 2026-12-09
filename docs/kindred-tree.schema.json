@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kindred.local/schema/kindred-tree-v1.json",
+  "title": "Kindred family tree file (schema version 1)",
+  "description": "A single family tree exported from, or stored by, the Kindred app. See docs/FORMAT.md for a plain-English guide.",
+  "type": "object",
+  "required": ["format", "schemaVersion", "tree"],
+  "properties": {
+    "format": { "const": "kindred.family-tree", "description": "Identifies the file as a Kindred tree." },
+    "schemaVersion": { "const": 1, "description": "Layout version. Newer apps upgrade older versions on import." },
+    "about": { "type": "string", "description": "Short human/AI-readable explanation of the file. Ignored on import." },
+    "exportedAt": { "type": "string", "format": "date-time" },
+    "app": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "tree": { "$ref": "#/$defs/tree" }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "description": "Opaque unique id. Kindred uses prefixes tree_, per_ and rel_, but any unique string works." },
+    "partialDate": {
+      "type": "string",
+      "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+      "description": "YYYY, YYYY-MM or YYYY-MM-DD (Gregorian calendar)."
+    },
+    "event": {
+      "type": "object",
+      "description": "A dated, placed event. Every field is optional.",
+      "properties": {
+        "date": { "$ref": "#/$defs/partialDate" },
+        "dateQualifier": { "enum": ["exact", "about", "before", "after"], "description": "Missing means exact." },
+        "place": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "person": {
+      "type": "object",
+      "required": ["id", "givenNames", "surname", "sex", "isLiving"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "givenNames": { "type": "string", "description": "First and middle names." },
+        "surname": { "type": "string", "description": "Current or last-known family name." },
+        "birthSurname": { "type": "string", "description": "Family name at birth, if different (e.g. maiden name)." },
+        "nickname": { "type": "string" },
+        "sex": { "enum": ["female", "male", "other", "unknown"] },
+        "birth": { "$ref": "#/$defs/event" },
+        "death": { "$ref": "#/$defs/event" },
+        "isLiving": { "type": "boolean", "description": "false means deceased, even when no death date is known." },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "parentChild": {
+      "type": "object",
+      "required": ["id", "type", "parentId", "childId", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "parent-child" },
+        "parentId": { "$ref": "#/$defs/id" },
+        "childId": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["biological", "adoptive", "step", "foster", "unknown"] }
+      }
+    },
+    "partnership": {
+      "type": "object",
+      "required": ["id", "type", "partnerIds", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "partnership" },
+        "partnerIds": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 2, "maxItems": 2 },
+        "kind": { "enum": ["marriage", "civil-partnership", "partnership", "unknown"] },
+        "start": { "$ref": "#/$defs/event" },
+        "end": { "$ref": "#/$defs/event" },
+        "endReason": { "enum": ["divorce", "separation", "death", "unknown"] }
+      }
+    },
+    "tree": {
+      "type": "object",
+      "required": ["id", "name", "people", "relationships"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "homePersonId": { "$ref": "#/$defs/id", "description": "The person the tree opens on." },
+        "people": { "type": "array", "items": { "$ref": "#/$defs/person" } },
+        "relationships": {
+          "type": "array",
+          "items": { "oneOf": [{ "$ref": "#/$defs/parentChild" }, { "$ref": "#/$defs/partnership" }] }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

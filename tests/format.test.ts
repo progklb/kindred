@@ -79,3 +79,14 @@ describe('dates with qualifiers', async () => {
     expect(parseDateWithQualifier('1900')).toEqual({ date: '1900', qualifier: undefined })
   })
 })
+
+describe('documented example file', () => {
+  it('imports cleanly', async () => {
+    const { readFileSync } = await import('node:fs')
+    const text = readFileSync(new URL('../docs/example.kindred.json', import.meta.url), 'utf8')
+    const { tree, warnings } = parseFile(text)
+    expect(warnings).toEqual([])
+    expect(tree.people).toHaveLength(5)
+    expect(tree.relationships).toHaveLength(5)
+  })
+})
