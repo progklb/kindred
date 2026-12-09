@@ -1,8 +1,8 @@
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { promises as fs } from 'node:fs'
 import { IPC, type ImportResult, type ThemeSource } from '@shared/api'
-import { FILE_EXTENSION, parseFile, serialize } from '@shared/format'
-import { newId } from '@shared/ids'
+import { FILE_EXTENSION } from '@shared/format'
+import { IMAGE_EXTENSIONS } from '@shared/media'
 import type { FamilyTree } from '@shared/model'
 import type { TreeStore } from './storage'
 
@@ -32,7 +32,7 @@ export function registerIpc(store: TreeStore, appVersion: string): void {
       filters: [{ name: 'Kindred tree (JSON)', extensions: ['json'] }]
     })
     if (canceled || !filePath) return null
-    await fs.writeFile(filePath, serialize(tree, appVersion), 'utf8')
+    await store.exportTo(tree, filePath)
     return filePath
   })
 
@@ -43,13 +43,22 @@ export function registerIpc(store: TreeStore, appVersion: string): void {
       filters: [{ name: 'Kindred tree (JSON)', extensions: ['json'] }]
     })
     if (canceled || !filePaths[0]) return null
-    const { tree, warnings } = parseFile(await fs.readFile(filePaths[0], 'utf8'))
-    // Importing the same tree twice must never overwrite the existing copy.
-    const renamedId = await store.exists(tree.id)
-    if (renamedId) tree.id = newId('tree')
-    await store.save(tree)
+    // Importing the same tree twice never overwrites the existing copy: it gets a new id.
+    const { tree, warnings, renamedId } = await store.importFrom(filePaths[0])
     return { tree, warnings, renamedId }
   })
+
+  ipcMain.handle(IPC.choosePhotos, async (_e, treeId: string) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win(), {
+      title: 'Add photos',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Images', extensions: IMAGE_EXTENSIONS }]
+    })
+    if (canceled) return { items: [], skipped: [] }
+    return store.addMediaFiles(treeId, filePaths)
+  })
+
+  ipcMain.handle(IPC.addPhotoFiles, (_e, treeId: string, paths: string[]) => store.addMediaFiles(treeId, paths))
 
   ipcMain.handle(IPC.revealDataFolder, async () => {
     await store.ensureDir()

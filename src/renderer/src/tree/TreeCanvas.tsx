@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FamilyTree, Id, Person } from '@shared/model'
 import { displayName, lifespan } from '@shared/ops'
+import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { CARD_H, CARD_W, layoutFamily } from './layout'
 
@@ -14,10 +15,6 @@ function shortName(p: Person): string {
   return [first, p.surname.trim()].filter(Boolean).join(' ') || displayName(p)
 }
 
-function initials(p: Person): string {
-  const parts = [p.givenNames.split(/\s+/)[0], p.surname].filter(Boolean)
-  return parts.map((s) => s[0]!.toUpperCase()).join('') || '?'
-}
 
 export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }: {
   tree: FamilyTree
@@ -129,7 +126,7 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
               onClick={clicked(() => onSelect(n.person!.id))}
               title={`${displayName(n.person)} — click to centre the tree here`}
             >
-              <span className="avatar">{initials(n.person)}</span>
+              <Avatar tree={tree} person={n.person} className="avatar" />
               <span className="card-text">
                 <span className="card-name">{shortName(n.person)}</span>
                 <span className="card-dates">{lifespan(n.person) || ' '}</span>

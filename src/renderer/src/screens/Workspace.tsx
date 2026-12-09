@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ThemeSource } from '@shared/api'
 import type { FamilyTree, Id } from '@shared/model'
+import type { AddPhotosResult } from '@shared/api'
 import {
+  addMedia, mediaForPerson, removeMedia, setPortrait, updateMedia,
   addPerson, addRelative, displayName, emptyPersonDraft, lifespan, linkParentChild, linkPartners, parentsOf,
   partnersOf, personById, removePerson, removeRelationship, searchPeople, setHomePerson, updatePartnership,
   updatePerson, type PersonDraft, type RelativeRole
@@ -11,6 +13,7 @@ import { Icon } from '../components/Icon'
 import { LinkPersonDialog } from '../components/LinkPersonDialog'
 import { PersonForm } from '../components/PersonForm'
 import { PersonPanel } from '../components/PersonPanel'
+import { PhotoViewer } from '../components/PhotoViewer'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useUi } from '../components/Ui'
 import { useTreeDoc } from '../state/useTreeDoc'
@@ -35,6 +38,7 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
   const [focusId, setFocusId] = useState<Id | undefined>(initial.homePersonId ?? initial.people[0]?.id)
   const [form, setForm] = useState<FormState | null>(null)
   const [linking, setLinking] = useState(false)
+  const [viewing, setViewing] = useState<Id | null>(null)
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -123,6 +127,34 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
     }
   }
 
+  const addPhotos = async (pending: Promise<AddPhotosResult>) => {
+    if (!focus) return
+    try {
+      const { items, skipped } = await pending
+      if (items.length) {
+        apply((t) => addMedia(t, items, focus.id))
+        ui.toast(`Added ${items.length} photo${items.length === 1 ? '' : 's'} to ${displayName(focus)}.`, 'success')
+      }
+      if (skipped.length) ui.toast(`Skipped ${skipped.join(', ')}: only JPEG, PNG, GIF, WebP and AVIF images are supported.`, 'error')
+    } catch (err) {
+      ui.toast(`Couldn't add photos: ${(err as Error).message}`, 'error')
+    }
+  }
+
+  const deletePhoto = async (mediaId: Id) => {
+    const m = tree.media.find((x) => x.id === mediaId)
+    const others = (m?.personIds.length ?? 0) - 1
+    const ok = await ui.confirm({
+      title: 'Delete photo?',
+      message: <>This removes the photo from the tree{others > 0 ? <> for everyone in it ({others + 1} people)</> : null}. You can undo with ⌘Z / Ctrl+Z.</>,
+      confirmLabel: 'Delete photo',
+      danger: true
+    })
+    if (!ok) return
+    setViewing(null)
+    apply((t) => removeMedia(t, mediaId))
+  }
+
   const deletePerson = async () => {
     if (!focus) return
     const ok = await ui.confirm({
@@ -209,12 +241,24 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
               const ok = await ui.confirm({ title: 'Remove relationship?', message: <>Remove {description}? Both people stay in the tree.</>, confirmLabel: 'Remove' })
               if (ok) apply((t) => removeRelationship(t, relId))
             },
-            onPartnershipKind: (relId, kind) => apply((t) => updatePartnership(t, relId, { kind }))
+            onPartnershipKind: (relId, kind) => apply((t) => updatePartnership(t, relId, { kind })),
+            onAddPhotos: () => addPhotos(api.choosePhotos(tree.id)),
+            onDropPhotos: (files) => addPhotos(api.addPhotoFiles(tree.id, files.map((f) => api.pathForFile(f)).filter(Boolean))),
+            onOpenPhoto: setViewing
           }} />
         )}
       </div>
 
       {form && formProps && <PersonForm key={JSON.stringify(form)} {...formProps} onSave={saveForm} onCancel={() => setForm(null)} />}
+      {viewing && focus && tree.media.some((m) => m.id === viewing) && (
+        <PhotoViewer key={viewing} tree={tree} media={tree.media.find((m) => m.id === viewing)!} personId={focus.id}
+          photos={mediaForPerson(tree, focus.id)}
+          onSave={(id, patch) => apply((t) => updateMedia(t, id, patch))}
+          onSetPortrait={(mediaId) => apply((t) => setPortrait(t, focus.id, mediaId))}
+          onDelete={deletePhoto}
+          onNavigate={setViewing}
+          onClose={() => setViewing(null)} />
+      )}
       {linking && focus && (
         <LinkPersonDialog tree={tree} anchor={focus} onCancel={() => setLinking(false)}
           onLink={(role, otherId) => attempt(() => {

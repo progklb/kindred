@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC, type KindredApi } from '@shared/api'
 
 const api: KindredApi = {
@@ -10,7 +10,10 @@ const api: KindredApi = {
   exportTree: (tree) => ipcRenderer.invoke(IPC.exportTree, tree),
   importTree: () => ipcRenderer.invoke(IPC.importTree),
   revealDataFolder: () => ipcRenderer.invoke(IPC.revealDataFolder),
-  setThemeSource: (source) => ipcRenderer.invoke(IPC.setThemeSource, source)
+  setThemeSource: (source) => ipcRenderer.invoke(IPC.setThemeSource, source),
+  choosePhotos: (treeId) => ipcRenderer.invoke(IPC.choosePhotos, treeId),
+  addPhotoFiles: (treeId, paths) => ipcRenderer.invoke(IPC.addPhotoFiles, treeId, paths),
+  pathForFile: (file) => webUtils.getPathForFile(file)
 }
 
 contextBridge.exposeInMainWorld('kindred', api)

@@ -1,6 +1,9 @@
 import type { FamilyTree, Id, LifeEvent, Partnership, PartnershipKind, Person } from '@shared/model'
 import { formatEventDate } from '@shared/dates'
-import { childrenOf, displayName, findPartnership, lifespan, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
+import { mediaUrl } from '@shared/media'
+import { childrenOf, displayName, findPartnership, lifespan, mediaForPerson, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
+import { useState } from 'react'
+import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 
 const PARTNER_KINDS: { value: PartnershipKind; label: string }[] = [
@@ -19,6 +22,9 @@ export interface PanelActions {
   onLinkExisting: () => void
   onUnlink: (relationshipId: Id, description: string) => void
   onPartnershipKind: (relationshipId: Id, kind: PartnershipKind) => void
+  onAddPhotos: () => void
+  onDropPhotos: (files: File[]) => void
+  onOpenPhoto: (mediaId: Id) => void
 }
 
 function Fact({ label, value }: { label: string; value?: string }) {
@@ -60,11 +66,26 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
   const relId = (parentId: Id, childId: Id) =>
     tree.relationships.find((r) => r.type === 'parent-child' && r.parentId === parentId && r.childId === childId)!.id
   const name = displayName(person)
+  const photos = mediaForPerson(tree, person.id)
+  const [dropping, setDropping] = useState(false)
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
 
   return (
-    <aside className="panel">
+    <aside className={`panel ${dropping ? 'dropping' : ''}`}
+      onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); setDropping(true) } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false) }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        setDropping(false)
+        actions.onDropPhotos([...e.dataTransfer.files])
+      }}>
+      {dropping && <div className="drop-hint">Drop photos to add them to {name}</div>}
       <div className="panel-head">
-        <div className={`panel-avatar sex-${person.sex}`}>{name.split(' ').map((s) => s[0]).slice(0, 2).join('')}</div>
+        <button className={`panel-avatar-btn sex-${person.sex}`} title={photos.length ? 'Open portrait' : 'Add a photo'}
+          onClick={() => (person.portraitMediaId ? actions.onOpenPhoto(person.portraitMediaId) : actions.onAddPhotos())}>
+          <Avatar tree={tree} person={person} className="panel-avatar" />
+        </button>
         <div>
           <h2 className="panel-name">{name}</h2>
           <div className="panel-sub">
@@ -88,6 +109,26 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
         <Fact label="Birth surname" value={person.birthSurname} />
       </dl>
       {person.notes && <p className="notes">{person.notes}</p>}
+
+      <section className="photos">
+        <div className="section-head">
+          <h3>Photos</h3>
+          <button className="add-link" onClick={actions.onAddPhotos}><Icon name="plus" size={14} /> Add photos</button>
+        </div>
+        {photos.length ? (
+          <ul className="photo-grid">
+            {photos.map((m) => (
+              <li key={m.id}>
+                <button onClick={() => actions.onOpenPhoto(m.id)} title={m.description || 'Open photo'} className={m.id === person.portraitMediaId ? 'is-portrait' : ''}>
+                  <img src={mediaUrl(tree.id, m.file)} alt={m.description ?? ''} loading="lazy" draggable={false} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted small">No photos yet. Add some, or drag them onto this panel.</p>
+        )}
+      </section>
 
       <section className="family">
         <h3>Family</h3>
