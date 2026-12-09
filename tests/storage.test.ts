@@ -16,7 +16,7 @@ function photoFile(dir: string, name: string, bytes = 'fake image bytes'): strin
 async function treeWithPhotos(store: TreeStore, srcDir: string) {
   const { tree, person } = addPerson(createTree('Photo family'), emptyPersonDraft({ givenNames: 'Ann' }))
   const { items, skipped } = await store.addMediaFiles(tree.id, [photoFile(srcDir, 'Wedding.JPEG'), photoFile(srcDir, 'scan.png'), photoFile(srcDir, 'notes.txt')])
-  const withPhotos = addMedia(tree, items, person.id)
+  const withPhotos = addMedia(tree, items, { personId: person.id })
   await store.save(withPhotos)
   return { tree: withPhotos, person, items, skipped }
 }
@@ -71,7 +71,7 @@ describe('tree storage', () => {
     const imported = await new TreeStore(tmp(), 'test').importFrom(out)
     expect(imported.tree.media).toHaveLength(1)
     expect(imported.warnings[0]).toMatch(/missing/)
-    expect(imported.tree.people.find((p) => p.id === person.id)?.portraitMediaId).toBeUndefined()
+    expect(imported.tree.people.find((p) => p.id === person.id)?.portraitMediaIds).toBeUndefined()
   })
 
   it('refuses media paths that escape the media folder', () => {

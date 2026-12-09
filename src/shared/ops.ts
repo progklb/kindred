@@ -8,6 +8,7 @@
 import { newId, nowIso } from './ids'
 import { yearOf } from './dates'
 import type {
+  Collection,
   FamilyTree,
   Id,
   MediaItem,
@@ -22,11 +23,11 @@ import type {
 
 export function createTree(name: string, description?: string): FamilyTree {
   const now = nowIso()
-  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], createdAt: now, updatedAt: now }
+  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], collections: [], createdAt: now, updatedAt: now }
 }
 
 /** The fields a person edits in the form (everything except ids, timestamps and the portrait). */
-export type PersonDraft = Omit<Person, 'id' | 'createdAt' | 'updatedAt' | 'portraitMediaId'>
+export type PersonDraft = Omit<Person, 'id' | 'createdAt' | 'updatedAt' | 'portraitMediaIds'>
 
 export function emptyPersonDraft(overrides: Partial<PersonDraft> = {}): PersonDraft {
   return { givenNames: '', surname: '', sex: 'unknown', isLiving: true, ...overrides }
@@ -54,7 +55,7 @@ export function updatePerson(tree: FamilyTree, id: Id, draft: PersonDraft): Fami
     people: tree.people.map((p) => {
       if (p.id !== id) return p
       const next: Person = { ...draft, id, createdAt: p.createdAt, updatedAt: nowIso() }
-      if (p.portraitMediaId) next.portraitMediaId = p.portraitMediaId
+      if (p.portraitMediaIds?.length) next.portraitMediaIds = p.portraitMediaIds
       return next
     })
   })
@@ -70,7 +71,8 @@ export function removePerson(tree: FamilyTree, id: Id): FamilyTree {
     ),
     homePersonId: tree.homePersonId === id ? remaining[0]?.id : tree.homePersonId,
     // Photos are kept (they may show other people too) but no longer tag this person.
-    media: tree.media.map((m) => (m.personIds.includes(id) ? { ...m, personIds: m.personIds.filter((x) => x !== id) } : m))
+    media: tree.media.map((m) => (m.personIds.includes(id) ? { ...m, personIds: m.personIds.filter((x) => x !== id) } : m)),
+    collections: tree.collections.map((c) => (c.personIds.includes(id) ? { ...c, personIds: c.personIds.filter((x) => x !== id) } : c))
   })
 }
 
@@ -168,18 +170,34 @@ export function addRelative(
 
 // ---------- photos ----------
 
-/** Adds newly stored photos, tagged with `personId`. The first becomes their portrait if they have none. */
-export function addMedia(tree: FamilyTree, items: MediaItem[], personId?: Id): FamilyTree {
-  if (!items.length) return tree
-  const tagged = items.map((m) => ({ ...m, personIds: personId && !m.personIds.includes(personId) ? [...m.personIds, personId] : m.personIds }))
-  let people = tree.people
-  if (personId) {
-    people = people.map((p) => (p.id === personId && !p.portraitMediaId ? { ...p, portraitMediaId: tagged[0].id, updatedAt: nowIso() } : p))
-  }
-  return touch(tree, { media: [...tree.media, ...tagged], people })
+const portraitsOf = (p: Person) => p.portraitMediaIds ?? []
+
+function withPortraits(p: Person, ids: Id[]): Person {
+  const next = { ...p, updatedAt: nowIso() }
+  if (ids.length) next.portraitMediaIds = ids
+  else delete next.portraitMediaIds
+  return next
 }
 
-export type MediaPatch = Partial<Pick<MediaItem, 'description' | 'date' | 'dateQualifier' | 'personIds'>>
+/**
+ * Adds newly stored photos, optionally tagged with a person and/or put in a collection.
+ * If the person has no portrait yet, the first photo becomes their portrait.
+ */
+export function addMedia(tree: FamilyTree, items: MediaItem[], opts: { personId?: Id; collectionId?: Id } = {}): FamilyTree {
+  if (!items.length) return tree
+  const { personId, collectionId } = opts
+  const added = items.map((m) => ({
+    ...m,
+    personIds: personId && !m.personIds.includes(personId) ? [...m.personIds, personId] : m.personIds,
+    collectionIds: collectionId && !m.collectionIds.includes(collectionId) ? [...m.collectionIds, collectionId] : m.collectionIds
+  }))
+  const people = personId
+    ? tree.people.map((p) => (p.id === personId && !portraitsOf(p).length ? withPortraits(p, [added[0].id]) : p))
+    : tree.people
+  return touch(tree, { media: [...tree.media, ...added], people })
+}
+
+export type MediaPatch = Partial<Pick<MediaItem, 'description' | 'date' | 'dateQualifier' | 'personIds' | 'collectionIds'>>
 
 export function updateMedia(tree: FamilyTree, id: Id, patch: MediaPatch): FamilyTree {
   const media = tree.media.map((m) => {
@@ -189,9 +207,11 @@ export function updateMedia(tree: FamilyTree, id: Id, patch: MediaPatch): Family
     for (const k of ['description', 'date', 'dateQualifier'] as const) if (!next[k]) delete next[k]
     return next
   })
-  // Someone untagged from a photo can't keep it as their portrait.
+  // Someone untagged from a photo can't keep it as a portrait.
   const tagged = new Set(media.find((m) => m.id === id)?.personIds ?? [])
-  const people = tree.people.map((p) => (p.portraitMediaId === id && !tagged.has(p.id) ? { ...p, portraitMediaId: undefined } : p))
+  const people = tree.people.map((p) =>
+    portraitsOf(p).includes(id) && !tagged.has(p.id) ? withPortraits(p, portraitsOf(p).filter((x) => x !== id)) : p
+  )
   return touch(tree, { media, people })
 }
 
@@ -199,28 +219,97 @@ export function updateMedia(tree: FamilyTree, id: Id, patch: MediaPatch): Family
 export function removeMedia(tree: FamilyTree, id: Id): FamilyTree {
   return touch(tree, {
     media: tree.media.filter((m) => m.id !== id),
-    people: tree.people.map((p) => (p.portraitMediaId === id ? { ...p, portraitMediaId: undefined } : p))
+    people: tree.people.map((p) => (portraitsOf(p).includes(id) ? withPortraits(p, portraitsOf(p).filter((x) => x !== id)) : p))
   })
 }
 
-export function setPortrait(tree: FamilyTree, personId: Id, mediaId: Id | undefined): FamilyTree {
+/** Marks or unmarks a photo as one of a person's portraits. Marking also tags them in it. */
+export function setPortrait(tree: FamilyTree, personId: Id, mediaId: Id, isPortrait: boolean): FamilyTree {
   return touch(tree, {
-    people: tree.people.map((p) => (p.id === personId ? { ...p, portraitMediaId: mediaId, updatedAt: nowIso() } : p)),
-    // Using a photo as someone's portrait also tags them in it.
-    media: mediaId
+    people: tree.people.map((p) => {
+      if (p.id !== personId) return p
+      const ids = portraitsOf(p).filter((x) => x !== mediaId)
+      return withPortraits(p, isPortrait ? [...ids, mediaId] : ids)
+    }),
+    media: isPortrait
       ? tree.media.map((m) => (m.id === mediaId && !m.personIds.includes(personId) ? { ...m, personIds: [...m.personIds, personId] } : m))
       : tree.media
   })
 }
 
-export function mediaForPerson(tree: FamilyTree, personId: Id): MediaItem[] {
-  return tree.media
-    .filter((m) => m.personIds.includes(personId))
-    .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.createdAt.localeCompare(b.createdAt))
+/** Makes a portrait the main one (shown on the tree), adding it as a portrait if needed. */
+export function setMainPortrait(tree: FamilyTree, personId: Id, mediaId: Id): FamilyTree {
+  const t = setPortrait(tree, personId, mediaId, true)
+  return touch(t, {
+    people: t.people.map((p) => (p.id === personId ? withPortraits(p, [mediaId, ...portraitsOf(p).filter((x) => x !== mediaId)]) : p))
+  })
 }
 
+const byDate = (a: MediaItem, b: MediaItem) =>
+  (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.createdAt.localeCompare(b.createdAt)
+
+export function mediaForPerson(tree: FamilyTree, personId: Id): MediaItem[] {
+  return tree.media.filter((m) => m.personIds.includes(personId)).sort(byDate)
+}
+
+/** A person's portraits in order (main first). */
+export function portraitsFor(tree: FamilyTree, person: Person): MediaItem[] {
+  return portraitsOf(person).map((id) => tree.media.find((m) => m.id === id)).filter((m): m is MediaItem => !!m)
+}
+
+/** The main portrait, shown on the tree. */
 export function portraitOf(tree: FamilyTree, person: Person): MediaItem | undefined {
-  return person.portraitMediaId ? tree.media.find((m) => m.id === person.portraitMediaId) : undefined
+  return portraitsFor(tree, person)[0]
+}
+
+// ---------- photo collections ----------
+
+export function createCollection(
+  tree: FamilyTree,
+  name: string,
+  opts: { description?: string; personIds?: Id[] } = {}
+): { tree: FamilyTree; collection: Collection } {
+  const collection: Collection = { id: newId('col'), name: name.trim() || 'Untitled collection', personIds: opts.personIds ?? [], createdAt: nowIso() }
+  if (opts.description?.trim()) collection.description = opts.description.trim()
+  return { tree: touch(tree, { collections: [...tree.collections, collection] }), collection }
+}
+
+export function updateCollection(tree: FamilyTree, id: Id, patch: Partial<Pick<Collection, 'name' | 'description' | 'personIds'>>): FamilyTree {
+  return touch(tree, {
+    collections: tree.collections.map((c) => {
+      if (c.id !== id) return c
+      const next = { ...c, ...patch }
+      next.name = next.name.trim() || c.name
+      if (!next.description?.trim()) delete next.description
+      return next
+    })
+  })
+}
+
+/** Deletes a collection. Its photos stay in the tree; they just leave the collection. */
+export function removeCollection(tree: FamilyTree, id: Id): FamilyTree {
+  return touch(tree, {
+    collections: tree.collections.filter((c) => c.id !== id),
+    media: tree.media.map((m) => (m.collectionIds.includes(id) ? { ...m, collectionIds: m.collectionIds.filter((x) => x !== id) } : m))
+  })
+}
+
+export function mediaInCollection(tree: FamilyTree, collectionId: Id): MediaItem[] {
+  return tree.media.filter((m) => m.collectionIds.includes(collectionId)).sort(byDate)
+}
+
+export function unsortedMedia(tree: FamilyTree): MediaItem[] {
+  return tree.media.filter((m) => !m.collectionIds.length).sort(byDate)
+}
+
+export function allMedia(tree: FamilyTree): MediaItem[] {
+  return [...tree.media].sort(byDate)
+}
+
+/** Collections about this person, plus any that contain photos of them. */
+export function collectionsForPerson(tree: FamilyTree, personId: Id): Collection[] {
+  const viaPhotos = new Set(mediaForPerson(tree, personId).flatMap((m) => m.collectionIds))
+  return tree.collections.filter((c) => c.personIds.includes(personId) || viaPhotos.has(c.id))
 }
 
 // ---------- queries ----------

@@ -11,10 +11,10 @@
  * upgrades the previous version, so old exports keep importing.
  */
 import { isValidPartialDate } from './dates'
-import type { FamilyTree, LifeEvent, MediaItem, Person, Relationship } from './model'
+import type { Collection, FamilyTree, LifeEvent, MediaItem, Person, Relationship } from './model'
 
 export const FORMAT_ID = 'kindred.family-tree'
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 export const FILE_EXTENSION = '.kindred.json'
 
 export const ABOUT_TEXT =
@@ -22,7 +22,8 @@ export const ABOUT_TEXT =
   'A relationship is either type "parent-child" (parentId → childId) or type "partnership" (two partnerIds). ' +
   'Dates are partial ISO strings: "YYYY", "YYYY-MM" or "YYYY-MM-DD", with an optional dateQualifier ' +
   '(exact, about, before, after). "tree.media" lists photos: each image file is in the folder named by "mediaFolder" ' +
-  '(relative to this file) and is linked to people by "personIds"; a person\'s "portraitMediaId" picks their portrait. ' +
+  '(relative to this file) and is linked to people by "personIds" and to "tree.collections" (named albums) by "collectionIds". ' +
+  'A person\'s "portraitMediaIds" lists their portraits, main one first. ' +
   'Full spec: docs/FORMAT.md in the Kindred source.'
 
 export interface KindredFile {
@@ -74,7 +75,22 @@ export interface ParseResult {
 /** Upgrade steps: MIGRATIONS[n] turns a version-n file into version n+1. */
 const MIGRATIONS: Record<number, (file: any) => any> = {
   // v2 added photos.
-  1: (file) => ({ ...file, schemaVersion: 2, tree: { ...file.tree, media: file.tree?.media ?? [] } })
+  1: (file) => ({ ...file, schemaVersion: 2, tree: { ...file.tree, media: file.tree?.media ?? [] } }),
+  // v3 added collections and allowed several portraits per person.
+  2: (file) => ({
+    ...file,
+    schemaVersion: 3,
+    tree: {
+      ...file.tree,
+      collections: file.tree?.collections ?? [],
+      media: (file.tree?.media ?? []).map((m: any) => ({ ...m, collectionIds: m?.collectionIds ?? [] })),
+      people: (file.tree?.people ?? []).map((p: any) => {
+        if (!p || typeof p !== 'object' || !('portraitMediaId' in p)) return p
+        const { portraitMediaId, ...rest } = p
+        return portraitMediaId ? { ...rest, portraitMediaIds: [portraitMediaId] } : rest
+      })
+    }
+  })
 }
 
 export function parseFile(text: string): ParseResult {
@@ -162,7 +178,10 @@ export function validateTree(raw: any): ParseResult {
     if (optStr(p.birthSurname)) person.birthSurname = p.birthSurname
     if (optStr(p.nickname)) person.nickname = p.nickname
     if (optStr(p.notes)) person.notes = p.notes
-    if (optStr(p.portraitMediaId)) person.portraitMediaId = p.portraitMediaId
+    if (Array.isArray(p.portraitMediaIds)) {
+      const ids = [...new Set<string>(p.portraitMediaIds.filter((x: unknown) => str(x) && x))]
+      if (ids.length) person.portraitMediaIds = ids
+    }
     const birth = cleanEvent(p.birth, `${where} birth`, warnings)
     const death = cleanEvent(p.death, `${where} death`, warnings)
     if (birth) person.birth = birth
@@ -204,6 +223,25 @@ export function validateTree(raw: any): ParseResult {
     relIds.add(r.id)
   })
 
+  const collections: Collection[] = []
+  const collectionIds = new Set<string>()
+  ;(Array.isArray(raw.collections) ? raw.collections : []).forEach((c: any, i: number) => {
+    const where = `Collection #${i + 1}`
+    if (!c || typeof c !== 'object' || !str(c.id) || !c.id || collectionIds.has(c.id)) {
+      warnings.push(`${where}: skipped because its id is missing or repeated.`)
+      return
+    }
+    const col: Collection = {
+      id: c.id,
+      name: optStr(c.name) ?? 'Untitled collection',
+      personIds: Array.isArray(c.personIds) ? [...new Set<string>(c.personIds.filter((x: unknown) => str(x) && ids.has(x)))] : [],
+      createdAt: str(c.createdAt) ? c.createdAt : now
+    }
+    if (optStr(c.description)) col.description = c.description
+    collectionIds.add(c.id)
+    collections.push(col)
+  })
+
   const media: MediaItem[] = []
   const mediaIds = new Set<string>()
   ;(Array.isArray(raw.media) ? raw.media : []).forEach((m: any, i: number) => {
@@ -221,6 +259,7 @@ export function validateTree(raw: any): ParseResult {
       file: m.file,
       mimeType: str(m.mimeType) ? m.mimeType : 'image/jpeg',
       personIds: Array.isArray(m.personIds) ? [...new Set<string>(m.personIds.filter((x: unknown) => str(x) && ids.has(x)))] : [],
+      collectionIds: Array.isArray(m.collectionIds) ? [...new Set<string>(m.collectionIds.filter((x: unknown) => str(x) && collectionIds.has(x)))] : [],
       createdAt: str(m.createdAt) ? m.createdAt : now
     }
     if (optStr(m.originalName)) item.originalName = m.originalName
@@ -233,8 +272,12 @@ export function validateTree(raw: any): ParseResult {
     mediaIds.add(m.id)
     media.push(item)
   })
+  // Portraits must be photos in the tree that the person is tagged in.
   for (const p of people) {
-    if (p.portraitMediaId && !mediaIds.has(p.portraitMediaId)) delete p.portraitMediaId
+    if (!p.portraitMediaIds) continue
+    const ok = p.portraitMediaIds.filter((id) => media.some((m) => m.id === id && m.personIds.includes(p.id)))
+    if (ok.length) p.portraitMediaIds = ok
+    else delete p.portraitMediaIds
   }
 
   const tree: FamilyTree = {
@@ -243,6 +286,7 @@ export function validateTree(raw: any): ParseResult {
     people,
     relationships,
     media,
+    collections,
     createdAt: str(raw.createdAt) ? raw.createdAt : now,
     updatedAt: str(raw.updatedAt) ? raw.updatedAt : now
   }

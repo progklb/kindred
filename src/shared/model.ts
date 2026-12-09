@@ -44,8 +44,11 @@ export interface Person {
   /** false means the person has died, even if no death date is known. */
   isLiving: boolean
   notes?: string
-  /** Id of a MediaItem used as this person's portrait. */
-  portraitMediaId?: Id
+  /**
+   * Ids of MediaItems that are portraits of this person, in order.
+   * The first is their main portrait, shown on the tree. (Schema v3; v2 had a single portraitMediaId.)
+   */
+  portraitMediaIds?: Id[]
   createdAt: string
   updatedAt: string
 }
@@ -68,6 +71,21 @@ export interface MediaItem {
   date?: string
   dateQualifier?: DateQualifier
   /** Everyone who appears in (or is linked to) the photo. */
+  personIds: Id[]
+  /** Collections (albums) this photo belongs to. A photo can be in several. */
+  collectionIds: Id[]
+  createdAt: string
+}
+
+/**
+ * A named group of photos, such as "Family photos", "Dad's youth" or
+ * "Childhood memories". Photos join a collection via MediaItem.collectionIds.
+ */
+export interface Collection {
+  id: Id
+  name: string
+  description?: string
+  /** Who the collection is about (e.g. Dad for "Dad's youth"). Empty means the whole family. */
   personIds: Id[]
   createdAt: string
 }
@@ -109,6 +127,8 @@ export interface FamilyTree {
   relationships: Relationship[]
   /** Photos and scans. Added in schema version 2. */
   media: MediaItem[]
+  /** Photo collections. Added in schema version 3. */
+  collections: Collection[]
   createdAt: string
   updatedAt: string
 }

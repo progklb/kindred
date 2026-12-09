@@ -104,7 +104,7 @@ export class TreeStore {
       const id = newId('med')
       const file = id + (ext === '.jpeg' ? '.jpg' : ext)
       await fs.copyFile(src, join(dir, file))
-      items.push({ id, file, mimeType, originalName: basename(src), personIds: [], createdAt: nowIso() })
+      items.push({ id, file, mimeType, originalName: basename(src), personIds: [], collectionIds: [], createdAt: nowIso() })
     }
     return { items, skipped }
   }
@@ -151,7 +151,11 @@ export class TreeStore {
       }
       const keptIds = new Set(kept.map((m) => m.id))
       tree.media = kept
-      for (const p of tree.people) if (p.portraitMediaId && !keptIds.has(p.portraitMediaId)) delete p.portraitMediaId
+      for (const p of tree.people) {
+        if (!p.portraitMediaIds) continue
+        p.portraitMediaIds = p.portraitMediaIds.filter((id) => keptIds.has(id))
+        if (!p.portraitMediaIds.length) delete p.portraitMediaIds
+      }
     }
     await this.save(tree)
     return { ...result, tree, warnings, renamedId }
