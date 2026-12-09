@@ -11,17 +11,19 @@
  * upgrades the previous version, so old exports keep importing.
  */
 import { isValidPartialDate } from './dates'
-import type { FamilyTree, LifeEvent, Person, Relationship } from './model'
+import type { FamilyTree, LifeEvent, MediaItem, Person, Relationship } from './model'
 
 export const FORMAT_ID = 'kindred.family-tree'
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 export const FILE_EXTENSION = '.kindred.json'
 
 export const ABOUT_TEXT =
   'A family tree exported from Kindred. "tree.people" lists individuals; "tree.relationships" links them by id. ' +
   'A relationship is either type "parent-child" (parentId → childId) or type "partnership" (two partnerIds). ' +
   'Dates are partial ISO strings: "YYYY", "YYYY-MM" or "YYYY-MM-DD", with an optional dateQualifier ' +
-  '(exact, about, before, after). Full spec: docs/FORMAT.md in the Kindred source.'
+  '(exact, about, before, after). "tree.media" lists photos: each image file is in the folder named by "mediaFolder" ' +
+  '(relative to this file) and is linked to people by "personIds"; a person\'s "portraitMediaId" picks their portrait. ' +
+  'Full spec: docs/FORMAT.md in the Kindred source.'
 
 export interface KindredFile {
   format: typeof FORMAT_ID
@@ -29,11 +31,19 @@ export interface KindredFile {
   about: string
   exportedAt: string
   app: { name: string; version: string }
+  /** Folder (relative to this JSON file) holding the photo files. Present when the tree has photos. */
+  mediaFolder?: string
   tree: FamilyTree
 }
 
-export function toFile(tree: FamilyTree, appVersion: string): KindredFile {
-  return {
+/** Photos for "Smith family.kindred.json" go in the folder "Smith family.media" next to it. */
+export function mediaFolderFor(jsonFileName: string): string {
+  const base = jsonFileName.replace(/[\\/]+$/, '').split(/[\\/]/).pop()!
+  return (base.endsWith(FILE_EXTENSION) ? base.slice(0, -FILE_EXTENSION.length) : base.replace(/\.json$/i, '')) + '.media'
+}
+
+export function toFile(tree: FamilyTree, appVersion: string, mediaFolder?: string): KindredFile {
+  const file: KindredFile = {
     format: FORMAT_ID,
     schemaVersion: SCHEMA_VERSION,
     about: ABOUT_TEXT,
@@ -41,10 +51,12 @@ export function toFile(tree: FamilyTree, appVersion: string): KindredFile {
     app: { name: 'Kindred', version: appVersion },
     tree
   }
+  if (mediaFolder && tree.media.length) file.mediaFolder = mediaFolder
+  return file
 }
 
-export function serialize(tree: FamilyTree, appVersion: string): string {
-  return JSON.stringify(toFile(tree, appVersion), null, 2) + '\n'
+export function serialize(tree: FamilyTree, appVersion: string, mediaFolder?: string): string {
+  return JSON.stringify(toFile(tree, appVersion, mediaFolder), null, 2) + '\n'
 }
 
 // ---------- reading ----------
@@ -55,10 +67,15 @@ export interface ParseResult {
   tree: FamilyTree
   /** Non-fatal problems that were repaired, in plain English. */
   warnings: string[]
+  /** The file's mediaFolder, if any (relative to the JSON file). */
+  mediaFolder?: string
 }
 
 /** Upgrade steps: MIGRATIONS[n] turns a version-n file into version n+1. */
-const MIGRATIONS: Record<number, (file: any) => any> = {}
+const MIGRATIONS: Record<number, (file: any) => any> = {
+  // v2 added photos.
+  1: (file) => ({ ...file, schemaVersion: 2, tree: { ...file.tree, media: file.tree?.media ?? [] } })
+}
 
 export function parseFile(text: string): ParseResult {
   let data: any
@@ -79,7 +96,9 @@ export function parseFile(text: string): ParseResult {
     data = MIGRATIONS[version](data)
     version++
   }
-  return validateTree(data.tree)
+  const result = validateTree(data.tree)
+  if (str(data.mediaFolder) && data.mediaFolder.trim()) result.mediaFolder = data.mediaFolder
+  return result
 }
 
 // ---------- validation ----------
@@ -89,6 +108,9 @@ const QUALIFIERS = ['exact', 'about', 'before', 'after']
 const PARENT_KINDS = ['biological', 'adoptive', 'step', 'foster', 'unknown']
 const PARTNER_KINDS = ['marriage', 'civil-partnership', 'partnership', 'unknown']
 const END_REASONS = ['divorce', 'separation', 'death', 'unknown']
+
+/** Media file names are plain names with no folders, so a file can never point outside its media folder. */
+export const SAFE_FILE_NAME = /^[\w-]+(\.[\w-]+)*$/
 
 const str = (v: unknown): v is string => typeof v === 'string'
 const optStr = (v: unknown) => (str(v) && v.trim() ? v : undefined)
@@ -140,6 +162,7 @@ export function validateTree(raw: any): ParseResult {
     if (optStr(p.birthSurname)) person.birthSurname = p.birthSurname
     if (optStr(p.nickname)) person.nickname = p.nickname
     if (optStr(p.notes)) person.notes = p.notes
+    if (optStr(p.portraitMediaId)) person.portraitMediaId = p.portraitMediaId
     const birth = cleanEvent(p.birth, `${where} birth`, warnings)
     const death = cleanEvent(p.death, `${where} death`, warnings)
     if (birth) person.birth = birth
@@ -181,11 +204,45 @@ export function validateTree(raw: any): ParseResult {
     relIds.add(r.id)
   })
 
+  const media: MediaItem[] = []
+  const mediaIds = new Set<string>()
+  ;(Array.isArray(raw.media) ? raw.media : []).forEach((m: any, i: number) => {
+    const where = `Photo #${i + 1}`
+    if (!m || typeof m !== 'object' || !str(m.id) || !m.id || mediaIds.has(m.id)) {
+      warnings.push(`${where}: skipped because its id is missing or repeated.`)
+      return
+    }
+    if (!str(m.file) || !SAFE_FILE_NAME.test(m.file)) {
+      warnings.push(`${where}: skipped because its file name ${JSON.stringify(m.file)} isn't a plain file name.`)
+      return
+    }
+    const item: MediaItem = {
+      id: m.id,
+      file: m.file,
+      mimeType: str(m.mimeType) ? m.mimeType : 'image/jpeg',
+      personIds: Array.isArray(m.personIds) ? [...new Set<string>(m.personIds.filter((x: unknown) => str(x) && ids.has(x)))] : [],
+      createdAt: str(m.createdAt) ? m.createdAt : now
+    }
+    if (optStr(m.originalName)) item.originalName = m.originalName
+    if (optStr(m.description)) item.description = m.description
+    if (m.date != null) {
+      if (str(m.date) && isValidPartialDate(m.date)) item.date = m.date
+      else warnings.push(`${where}: dropped unreadable date ${JSON.stringify(m.date)}.`)
+    }
+    if (item.date && QUALIFIERS.includes(m.dateQualifier) && m.dateQualifier !== 'exact') item.dateQualifier = m.dateQualifier
+    mediaIds.add(m.id)
+    media.push(item)
+  })
+  for (const p of people) {
+    if (p.portraitMediaId && !mediaIds.has(p.portraitMediaId)) delete p.portraitMediaId
+  }
+
   const tree: FamilyTree = {
     id: raw.id,
     name: optStr(raw.name) ?? 'Imported tree',
     people,
     relationships,
+    media,
     createdAt: str(raw.createdAt) ? raw.createdAt : now,
     updatedAt: str(raw.updatedAt) ? raw.updatedAt : now
   }

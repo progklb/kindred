@@ -10,6 +10,7 @@ import { yearOf } from './dates'
 import type {
   FamilyTree,
   Id,
+  MediaItem,
   ParentChildRelationship,
   ParentKind,
   Partnership,
@@ -21,10 +22,11 @@ import type {
 
 export function createTree(name: string, description?: string): FamilyTree {
   const now = nowIso()
-  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], createdAt: now, updatedAt: now }
+  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], createdAt: now, updatedAt: now }
 }
 
-export type PersonDraft = Omit<Person, 'id' | 'createdAt' | 'updatedAt'>
+/** The fields a person edits in the form (everything except ids, timestamps and the portrait). */
+export type PersonDraft = Omit<Person, 'id' | 'createdAt' | 'updatedAt' | 'portraitMediaId'>
 
 export function emptyPersonDraft(overrides: Partial<PersonDraft> = {}): PersonDraft {
   return { givenNames: '', surname: '', sex: 'unknown', isLiving: true, ...overrides }
@@ -48,7 +50,13 @@ export function addPerson(tree: FamilyTree, draft: PersonDraft): { tree: FamilyT
 
 export function updatePerson(tree: FamilyTree, id: Id, draft: PersonDraft): FamilyTree {
   return touch(tree, {
-    people: tree.people.map((p) => (p.id === id ? { ...p, ...draft, id, updatedAt: nowIso() } : p))
+    // The draft replaces all editable fields, so clearing a field in the form removes it.
+    people: tree.people.map((p) => {
+      if (p.id !== id) return p
+      const next: Person = { ...draft, id, createdAt: p.createdAt, updatedAt: nowIso() }
+      if (p.portraitMediaId) next.portraitMediaId = p.portraitMediaId
+      return next
+    })
   })
 }
 
@@ -60,7 +68,9 @@ export function removePerson(tree: FamilyTree, id: Id): FamilyTree {
     relationships: tree.relationships.filter((r) =>
       r.type === 'parent-child' ? r.parentId !== id && r.childId !== id : !r.partnerIds.includes(id)
     ),
-    homePersonId: tree.homePersonId === id ? remaining[0]?.id : tree.homePersonId
+    homePersonId: tree.homePersonId === id ? remaining[0]?.id : tree.homePersonId,
+    // Photos are kept (they may show other people too) but no longer tag this person.
+    media: tree.media.map((m) => (m.personIds.includes(id) ? { ...m, personIds: m.personIds.filter((x) => x !== id) } : m))
   })
 }
 
@@ -154,6 +164,63 @@ export function addRelative(
     }
   }
   return { tree: next, person }
+}
+
+// ---------- photos ----------
+
+/** Adds newly stored photos, tagged with `personId`. The first becomes their portrait if they have none. */
+export function addMedia(tree: FamilyTree, items: MediaItem[], personId?: Id): FamilyTree {
+  if (!items.length) return tree
+  const tagged = items.map((m) => ({ ...m, personIds: personId && !m.personIds.includes(personId) ? [...m.personIds, personId] : m.personIds }))
+  let people = tree.people
+  if (personId) {
+    people = people.map((p) => (p.id === personId && !p.portraitMediaId ? { ...p, portraitMediaId: tagged[0].id, updatedAt: nowIso() } : p))
+  }
+  return touch(tree, { media: [...tree.media, ...tagged], people })
+}
+
+export type MediaPatch = Partial<Pick<MediaItem, 'description' | 'date' | 'dateQualifier' | 'personIds'>>
+
+export function updateMedia(tree: FamilyTree, id: Id, patch: MediaPatch): FamilyTree {
+  const media = tree.media.map((m) => {
+    if (m.id !== id) return m
+    const next: MediaItem = { ...m, ...patch }
+    // Drop empty optional fields so files stay tidy.
+    for (const k of ['description', 'date', 'dateQualifier'] as const) if (!next[k]) delete next[k]
+    return next
+  })
+  // Someone untagged from a photo can't keep it as their portrait.
+  const tagged = new Set(media.find((m) => m.id === id)?.personIds ?? [])
+  const people = tree.people.map((p) => (p.portraitMediaId === id && !tagged.has(p.id) ? { ...p, portraitMediaId: undefined } : p))
+  return touch(tree, { media, people })
+}
+
+/** Removes a photo from the tree (its file is cleaned up the next time the tree is opened). */
+export function removeMedia(tree: FamilyTree, id: Id): FamilyTree {
+  return touch(tree, {
+    media: tree.media.filter((m) => m.id !== id),
+    people: tree.people.map((p) => (p.portraitMediaId === id ? { ...p, portraitMediaId: undefined } : p))
+  })
+}
+
+export function setPortrait(tree: FamilyTree, personId: Id, mediaId: Id | undefined): FamilyTree {
+  return touch(tree, {
+    people: tree.people.map((p) => (p.id === personId ? { ...p, portraitMediaId: mediaId, updatedAt: nowIso() } : p)),
+    // Using a photo as someone's portrait also tags them in it.
+    media: mediaId
+      ? tree.media.map((m) => (m.id === mediaId && !m.personIds.includes(personId) ? { ...m, personIds: [...m.personIds, personId] } : m))
+      : tree.media
+  })
+}
+
+export function mediaForPerson(tree: FamilyTree, personId: Id): MediaItem[] {
+  return tree.media
+    .filter((m) => m.personIds.includes(personId))
+    .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.createdAt.localeCompare(b.createdAt))
+}
+
+export function portraitOf(tree: FamilyTree, person: Person): MediaItem | undefined {
+  return person.portraitMediaId ? tree.media.find((m) => m.id === person.portraitMediaId) : undefined
 }
 
 // ---------- queries ----------

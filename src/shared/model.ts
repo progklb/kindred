@@ -44,8 +44,32 @@ export interface Person {
   /** false means the person has died, even if no death date is known. */
   isLiving: boolean
   notes?: string
+  /** Id of a MediaItem used as this person's portrait. */
+  portraitMediaId?: Id
   createdAt: string
   updatedAt: string
+}
+
+/**
+ * A photo (or scan) kept with the tree. One photo can show several people.
+ * The image file itself lives in the tree's media folder (see docs/FORMAT.md);
+ * `file` is its name inside that folder.
+ */
+export interface MediaItem {
+  id: Id
+  /** File name inside the media folder, e.g. "med_1a2b3c.jpg". */
+  file: string
+  mimeType: string
+  /** The file name it had when it was added, for reference. */
+  originalName?: string
+  /** What the photo shows, who took it, where it came from… */
+  description?: string
+  /** When the photo was taken, as a partial date, with optional qualifier. */
+  date?: string
+  dateQualifier?: DateQualifier
+  /** Everyone who appears in (or is linked to) the photo. */
+  personIds: Id[]
+  createdAt: string
 }
 
 /** The nature of a parent-child link. */
@@ -83,6 +107,8 @@ export interface FamilyTree {
   homePersonId?: Id
   people: Person[]
   relationships: Relationship[]
+  /** Photos and scans. Added in schema version 2. */
+  media: MediaItem[]
   createdAt: string
   updatedAt: string
 }
