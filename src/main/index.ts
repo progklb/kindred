@@ -1,0 +1,54 @@
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { join } from 'node:path'
+import { TreeStore } from './storage'
+import { registerIpc } from './ipc'
+
+app.setName('Kindred')
+
+function createWindow(): void {
+  const isMac = process.platform === 'darwin'
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    title: 'Kindred',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14171a' : '#f6f1e7',
+    // A clean, frameless-looking title bar that keeps native window controls.
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    titleBarOverlay: isMac ? undefined : { color: '#00000000', symbolColor: '#888888', height: 44 },
+    trafficLightPosition: { x: 16, y: 15 },
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+
+  win.once('ready-to-show', () => win.show())
+
+  // Links open in the user's browser, never inside the app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  else win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+app.whenReady().then(() => {
+  const store = new TreeStore(join(app.getPath('userData'), 'trees'), app.getVersion())
+  registerIpc(store, app.getVersion())
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
