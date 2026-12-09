@@ -1,4 +1,4 @@
-import type { LifeEvent } from './model'
+import type { DateQualifier, LifeEvent } from './model'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -61,4 +61,27 @@ export function parseDateInput(raw: string): string | undefined {
     return check([m[3], pad(String(mi + 1)), m[1] && pad(m[1])].filter(Boolean).join('-'))
   }
   return undefined
+}
+
+const QUALIFIER_WORDS: [RegExp, DateQualifier][] = [
+  [/^(about|abt\.?|approx\.?|circa|ca?\.|c\.?|around)\s*/i, 'about'],
+  [/^(before|bef\.?)\s*/i, 'before'],
+  [/^(after|aft\.?)\s*/i, 'after']
+]
+
+/**
+ * Like parseDateInput, but also understands a leading "about", "c.", "before",
+ * "after" (and common abbreviations), e.g. "about 1925" or "bef. Mar 1900".
+ */
+export function parseDateWithQualifier(raw: string): { date?: string; qualifier?: DateQualifier } {
+  let s = raw.trim()
+  let qualifier: DateQualifier | undefined
+  for (const [re, q] of QUALIFIER_WORDS) {
+    if (re.test(s)) {
+      s = s.replace(re, '')
+      qualifier = q
+      break
+    }
+  }
+  return { date: parseDateInput(s), qualifier }
 }

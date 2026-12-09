@@ -69,3 +69,13 @@ describe('dates', () => {
     expect(formatEventDate({ date: '1950', dateQualifier: 'about' })).toBe('c. 1950')
   })
 })
+
+describe('dates with qualifiers', async () => {
+  const { parseDateWithQualifier } = await import('@shared/dates')
+  it('reads leading qualifier words', () => {
+    expect(parseDateWithQualifier('about 1925')).toEqual({ date: '1925', qualifier: 'about' })
+    expect(parseDateWithQualifier('c. 1925')).toEqual({ date: '1925', qualifier: 'about' })
+    expect(parseDateWithQualifier('bef. Mar 1900')).toEqual({ date: '1900-03', qualifier: 'before' })
+    expect(parseDateWithQualifier('1900')).toEqual({ date: '1900', qualifier: undefined })
+  })
+})

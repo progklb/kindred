@@ -4,6 +4,8 @@ import { TreeStore } from './storage'
 import { registerIpc } from './ipc'
 
 app.setName('Kindred')
+// Lets tests (and power users) keep trees in a different folder.
+if (process.env['KINDRED_DATA_DIR']) app.setPath('userData', process.env['KINDRED_DATA_DIR'])
 
 function createWindow(): void {
   const isMac = process.platform === 'darwin'

@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { FamilyTree, Id, Person } from '@shared/model'
+import { displayName, lifespan } from '@shared/ops'
+import { Icon } from '../components/Icon'
+import { CARD_H, CARD_W, layoutFamily } from './layout'
+
+interface View { x: number; y: number; k: number }
+const MIN_K = 0.3
+const MAX_K = 2
+
+function initials(p: Person): string {
+  const parts = [p.givenNames.split(/\s+/)[0], p.surname].filter(Boolean)
+  return parts.map((s) => s[0]!.toUpperCase()).join('') || '?'
+}
+
+export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }: {
+  tree: FamilyTree
+  focusId: Id
+  selectedId?: Id
+  onSelect: (id: Id) => void
+  onAddParent: () => void
+}) {
+  const layout = useMemo(() => layoutFamily(tree, focusId), [tree, focusId])
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 800, h: 600 })
+  const [view, setView] = useState<View>({ x: 400, y: 300, k: 1 })
+  const [animate, setAnimate] = useState(false)
+
+  useLayoutEffect(() => {
+    const el = box.current!
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el)
+    setSize({ w: el.clientWidth, h: el.clientHeight })
+    return () => ro.disconnect()
+  }, [])
+
+  const glide = useCallback((next: View) => {
+    setAnimate(true)
+    setView(next)
+    window.setTimeout(() => setAnimate(false), 360)
+  }, [])
+
+  const centerOnFocus = useCallback((k = view.k) => {
+    glide({ k, x: size.w / 2 - layout.focusCenter.x * k, y: size.h * 0.52 - layout.focusCenter.y * k })
+  }, [glide, layout.focusCenter.x, layout.focusCenter.y, size.w, size.h, view.k])
+
+  const fit = useCallback(() => {
+    const b = layout.bounds
+    const pad = 60
+    const k = Math.max(MIN_K, Math.min(1.2, (size.w - pad * 2) / (b.maxX - b.minX), (size.h - pad * 2) / (b.maxY - b.minY)))
+    glide({ k, x: size.w / 2 - ((b.minX + b.maxX) / 2) * k, y: size.h / 2 - ((b.minY + b.maxY) / 2) * k })
+  }, [glide, layout.bounds, size.w, size.h])
+
+  // Re-centre whenever the focus person changes or the window first gets a size.
+  useEffect(() => {
+    centerOnFocus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, size.w > 0 && size.h > 0])
+
+  const zoomAt = (factor: number, cx = size.w / 2, cy = size.h / 2) => {
+    setView((v) => {
+      const k = Math.min(MAX_K, Math.max(MIN_K, v.k * factor))
+      const f = k / v.k
+      return { k, x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f }
+    })
+  }
+
+  // Trackpad: two-finger scroll pans, pinch (or Ctrl/Cmd + wheel) zooms.
+  useEffect(() => {
+    const el = box.current!
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top)
+      else setView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  })
+
+  // Drag anywhere to pan. A short press without movement still counts as a click.
+  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null)
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }
+  }
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    const dy = e.clientY - d.y
+    if (!d.moved && Math.hypot(dx, dy) < 4) return
+    if (!d.moved) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    d.moved = true
+    setView((v) => ({ ...v, x: d.vx + dx, y: d.vy + dy }))
+  }
+  const onPointerUp = () => {
+    setTimeout(() => (drag.current = null))
+  }
+  const clicked = (fn: () => void) => () => {
+    if (!drag.current?.moved) fn()
+  }
+
+  return (
+    <div className={`tree-canvas ${drag.current?.moved ? 'dragging' : ''}`} ref={box}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      <div className={`tree-world ${animate ? 'animate' : ''}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <svg className="tree-lines" width="1" height="1">
+          {layout.lines.map((l, i) => (
+            <line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} className={l.kind === 'partner' ? 'line-partner' : 'line-family'} />
+          ))}
+        </svg>
+        {layout.nodes.map((n) =>
+          n.person ? (
+            <button
+              key={n.key}
+              className={`person-card sex-${n.person.sex} role-${n.role} ${n.person.id === selectedId ? 'selected' : ''} ${n.person.isLiving ? '' : 'deceased'}`}
+              style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: CARD_W, height: CARD_H }}
+              onClick={clicked(() => onSelect(n.person!.id))}
+              title={`${displayName(n.person)} — click to centre the tree here`}
+            >
+              <span className="avatar">{initials(n.person)}</span>
+              <span className="card-text">
+                <span className="card-name">{displayName(n.person)}</span>
+                <span className="card-dates">{lifespan(n.person) || ' '}</span>
+              </span>
+              {n.person.id === tree.homePersonId && <span className="home-badge" title="Home person"><Icon name="home" size={12} /></span>}
+            </button>
+          ) : (
+            <button key={n.key} className="person-card placeholder"
+              style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: CARD_W, height: CARD_H }}
+              onClick={clicked(onAddParent)}>
+              <Icon name="plus" /> Add parent
+            </button>
+          )
+        )}
+      </div>
+
+      <div className="canvas-controls" onPointerDown={(e) => e.stopPropagation()}>
+        <button className="icon-btn" onClick={() => zoomAt(1 / 1.2)} title="Zoom out"><Icon name="zoomOut" /></button>
+        <span className="zoom-label">{Math.round(view.k * 100)}%</span>
+        <button className="icon-btn" onClick={() => zoomAt(1.2)} title="Zoom in"><Icon name="zoomIn" /></button>
+        <span className="divider" />
+        <button className="icon-btn" onClick={() => centerOnFocus(1)} title="Centre on selected person"><Icon name="target" /></button>
+        <button className="btn btn-small" onClick={fit} title="Show the whole family view">Fit</button>
+      </div>
+      <div className="canvas-hint">Click a person to centre the tree on them · drag or scroll to move · pinch or ⌘/Ctrl + scroll to zoom</div>
+    </div>
+  )
+}
