@@ -11,6 +11,9 @@ A friendly personal family tree app for Mac and Windows.
 - **Photos**: give each person one or more portraits, describe and date
   every photo, tag who's in it, and group photos into collections such as
   "Family photos" or "Dad's youth". Browse everything in the Photos view.
+- **Sticky notes and to-dos**: right-click anyone to leave yourself a note
+  ("scan Grandad's army album"). It sticks to their card in the tree and shows in a
+  to-do list you can tick off. Right-click empty space for a general note.
 - Forgiving dates: type `1950`, `Mar 1950`, `12/03/1950` or `about 1925`.
 - **Undo/redo**, automatic saving, search, and light/dark themes (or follow the system).
 - **Export/import** as readable JSON (plus a folder of photos) that's documented for people and AI tools
@@ -22,9 +25,10 @@ The family and pictures shown here are invented.
 
 | | |
 |---|---|
-| **Dark theme**<br>![Family view in the dark theme](docs/screenshots/family-tree-dark.png) | **Separate trees**<br>![Home screen listing three separate trees](docs/screenshots/my-trees.png) |
+| **Sticky notes and to-dos**<br>![Notes stuck to people's cards, a to-do list and the right-click menu](docs/screenshots/notes-and-todos.png) | **Dark theme**<br>![Family view in the dark theme](docs/screenshots/family-tree-dark.png) |
 | **Photo library**<br>![All photos in a tree, with collections listed at the side](docs/screenshots/photo-library.png) | **Photo details**<br>![A photo with its description, date, tagged people and collections](docs/screenshots/photo-viewer.png) |
-| **Collections**<br>![A photo collection called Dad's youth, in the dark theme](docs/screenshots/photo-collection-dark.png) | **Editing a person**<br>![The form for editing a person's details](docs/screenshots/edit-person.png) |
+| **Collections**<br>![A photo collection called Dad's youth, in the dark theme](docs/screenshots/photo-collection-dark.png) | **Separate trees**<br>![Home screen listing three separate trees](docs/screenshots/my-trees.png) |
+| **Editing a person**<br>![The form for editing a person's details](docs/screenshots/edit-person.png) |  |
 
 ## Running it
 

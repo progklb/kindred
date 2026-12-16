@@ -5,7 +5,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 
 - File extension: `.kindred.json`
 - Format id: `"format": "kindred.family-tree"`
-- Current schema version: `3` (older files are upgraded automatically when imported or opened)
+- Current schema version: `4` (older files are upgraded automatically when imported or opened)
 - Machine-checkable schema: [`kindred-tree.schema.json`](kindred-tree.schema.json)
 - A complete example: [`example.kindred.json`](example.kindred.json)
 
@@ -14,7 +14,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 ```jsonc
 {
   "format": "kindred.family-tree",   // always this value
-  "schemaVersion": 3,                // layout version (see "Versioning")
+  "schemaVersion": 4,                // layout version (see "Versioning")
   "about": "A family tree exported from Kindred…",  // plain-English summary, ignored on import
   "exportedAt": "2026-12-09T20:00:00.000Z",
   "app": { "name": "Kindred", "version": "0.1.0" },
@@ -28,6 +28,7 @@ format, so a file can be read by a person, a script or an AI without the app.
     "relationships": [ /* ParentChild or Partnership */ ],
     "media": [ /* Photo */ ],
     "collections": [ /* Collection */ ],
+    "notes": [ /* Note */ ],
     "createdAt": "…", "updatedAt": "…"
   }
 }
@@ -135,6 +136,27 @@ collection about the whole family. Deleting a collection keeps its photos.
 Any photo a person is tagged in can be one of their portraits, listed in that
 person's `portraitMediaIds`. The first is their main portrait, shown on the tree.
 
+## Notes and to-dos
+
+`tree.notes` holds sticky notes: reminders such as "Scan Grandad's army
+album" or "Find Rose's brothers and sisters".
+
+```json
+{ "id": "note_1", "text": "Scan the photos in Grandad's army album", "personId": "per_arthur",
+  "done": false, "color": "yellow", "createdAt": "2026-12-16T09:00:00.000Z" }
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Unique among the notes. |
+| `text` | yes | The note itself. |
+| `personId` | no | Who it's about; shown as a sticky on their card. Leave it out for a general note. |
+| `done` | yes | `true` once ticked off. Done notes stay in the to-do list but leave the tree. |
+| `color` | yes | `yellow`, `pink`, `green` or `blue`. |
+| `createdAt`, `doneAt` | `createdAt` yes | When it was written and when it was ticked off. |
+
+Deleting a person keeps their notes as general notes.
+
 ## Importing
 
 On import Kindred checks the file and:
@@ -155,7 +177,7 @@ migration step (`MIGRATIONS` in `src/shared/format.ts`) that upgrades the
 previous version. Old exports therefore keep importing into new versions of
 the app. History: v1 people and relationships; v2 added photos (`media`,
 single `portraitMediaId`); v3 added `collections`, `collectionIds` and
-several portraits (`portraitMediaIds`). A file with a *newer* version than the app understands is refused
+several portraits (`portraitMediaIds`); v4 added `notes`. A file with a *newer* version than the app understands is refused
 with a message asking you to update Kindred.
 
 ## Writing a file by hand (or with an AI)
@@ -165,8 +187,8 @@ The minimum valid file is:
 ```json
 {
   "format": "kindred.family-tree",
-  "schemaVersion": 3,
-  "tree": { "id": "my-tree", "name": "My tree", "people": [], "relationships": [], "media": [], "collections": [] }
+  "schemaVersion": 4,
+  "tree": { "id": "my-tree", "name": "My tree", "people": [], "relationships": [], "media": [], "collections": [], "notes": [] }
 }
 ```
 

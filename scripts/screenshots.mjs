@@ -47,6 +47,15 @@ const relationships = [
   ...child('isla', 'clara', 'daniel'), ...child('theo', 'clara', 'daniel'),
   couple('clara', 'daniel'), couple('helen', 'michael'), couple('rose', 'arthur'), couple('dorothy', 'george')
 ]
+const note = (id, text, personId, color = 'yellow', done = false) => ({ id, text, ...(personId && { personId }), done, color, createdAt: at(10 - id.length), ...(done && { doneAt: at(1) }) })
+const notes = [
+  note('n_1', 'Scan the photos in Grandad’s army album', 'arthur'),
+  note('n_2', 'Find Nan Rose’s brothers and sisters: 1939 register?', 'rose', 'pink'),
+  note('n_3', 'Ask Mum which church she and Dad married in', 'helen', 'green'),
+  note('n_4', 'Add Theo’s school photos', 'theo', 'blue'),
+  note('n_5', 'Look for the Ashworths in the 1921 census'),
+  note('n_6', 'Add Isla’s birth details', 'isla', 'yellow', true)
+]
 const collections = [
   { id: 'col_family', name: 'Family photos', personIds: [], createdAt: at(20) },
   { id: 'col_youth', name: "Dad's youth", description: 'Michael growing up on the Yorkshire coast, 1955 to 1975.', personIds: ['michael'], createdAt: at(20) },
@@ -100,9 +109,9 @@ add('m_dad2', hills(fig(420, 430, 1, '#57503f', '#3c2f25', S1) + fig(530, 440, .
 add('m_dad3', garden(fig(350, 410, 1, '#6a5c48', '#75695a', S1) + fig(445, 415, .95, '#8b7c62', '#8d8172', S1) + fig(520, 470, .6, '#57503f', '#3c2f25', S1), sepia), ['michael', 'dorothy', 'george'], { date: '1959', description: 'Outside the house on Mill Lane', collectionIds: ['col_youth', 'col_family'] })
 
 const writeTree = (tree, folder) => writeFileSync(join(trees, `${tree.id}.kindred.json`), JSON.stringify({
-  format: 'kindred.family-tree', schemaVersion: 3, mediaFolder: folder, tree: { relationships: [], media: [], collections: [], createdAt: at(30), ...tree }
+  format: 'kindred.family-tree', schemaVersion: 4, mediaFolder: folder, tree: { relationships: [], media: [], collections: [], notes: [], createdAt: at(30), ...tree }
 }))
-writeTree({ id: 'tree_demo', name: 'The Ashworth family', description: 'My side, back to the 1920s', homePersonId: 'clara', people, relationships, collections, media: art.map((a) => a.item), updatedAt: at(0) }, 'tree_demo.media')
+writeTree({ id: 'tree_demo', name: 'The Ashworth family', description: 'My side, back to the 1920s', homePersonId: 'clara', people, relationships, collections, notes, media: art.map((a) => a.item), updatedAt: at(0) }, 'tree_demo.media')
 writeTree({ id: 'tree_reyes', name: 'The Reyes family', description: 'Daniel’s side', people: people.slice(1, 4), updatedAt: at(2) })
 writeTree({ id: 'tree_friend', name: 'Okafor family history', description: 'Helping Ada with hers', people: people.slice(0, 2), updatedAt: at(5) })
 
@@ -142,6 +151,12 @@ try {
   await win.waitForTimeout(600)
   await win.click('.canvas-controls button:has-text("Fit")')
   await shot('family-tree-light')
+  const card = win.locator('.person-card:has-text("Helen")').first()
+  const box = await card.boundingBox()
+  await card.click({ button: 'right', position: { x: box.width - 40, y: box.height - 14 } })
+  await win.waitForSelector('.context-menu')
+  await shot('notes-and-todos')
+  await win.keyboard.press('Escape')
   await theme('Dark')
   await shot('family-tree-dark')
   await theme('Light')

@@ -15,8 +15,8 @@
       "description": "Identifies the file as a Kindred tree."
     },
     "schemaVersion": {
-      "const": 3,
-      "description": "Layout version. Newer apps upgrade older versions on import (v1 had no photos; v2 had no collections and one portrait per person)."
+      "const": 4,
+      "description": "Layout version. Newer apps upgrade older versions on import (v1 had no photos; v2 had no collections and one portrait per person; v3 had no notes)."
     },
     "about": {
       "type": "string",
@@ -232,7 +232,8 @@
         "people",
         "relationships",
         "media",
-        "collections"
+        "collections",
+        "notes"
       ],
       "properties": {
         "id": {
@@ -280,6 +281,13 @@
             "$ref": "#/$defs/collection"
           },
           "description": "Photo collections. Added in schema version 3."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/note"
+          },
+          "description": "Sticky notes and to-dos. Added in schema version 4."
         },
         "createdAt": {
           "type": "string",
@@ -380,6 +388,51 @@
         "createdAt": {
           "type": "string",
           "format": "date-time"
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": [
+        "id",
+        "text",
+        "done",
+        "color",
+        "createdAt"
+      ],
+      "additionalProperties": false,
+      "description": "A sticky note or to-do, such as \"Scan Grandad's army album\".",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "text": {
+          "type": "string"
+        },
+        "personId": {
+          "$ref": "#/$defs/id",
+          "description": "Who the note is about. Shown as a sticky on their card. Omit for a general note."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Ticked off."
+        },
+        "color": {
+          "enum": [
+            "yellow",
+            "pink",
+            "green",
+            "blue"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "doneAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it was ticked off."
         }
       }
     }
