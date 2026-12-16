@@ -81,6 +81,11 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent, o
   useEffect(() => {
     const el = box.current!
     const onWheel = (e: WheelEvent) => {
+      // Overlays such as the to-do list scroll themselves; only stop a pinch from zooming the page.
+      if (e.target instanceof Element && e.target.closest('[data-own-scroll]')) {
+        if (e.ctrlKey || e.metaKey) e.preventDefault()
+        return
+      }
       e.preventDefault()
       const r = el.getBoundingClientRect()
       if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top)

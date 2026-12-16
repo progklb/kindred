@@ -442,7 +442,7 @@ button.link:hover { text-decoration: underline; }
 .todo-panel header { display: flex; align-items: center; justify-content: space-between; }
 .todo-panel h3 { display: flex; align-items: center; gap: 7px; font-size: 15px; }
 .todo-panel .add-link { margin: 0; }
-.todo-panel .note-list { overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.todo-panel .note-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; }
 .todo-panel > .btn { align-self: flex-start; }
 .note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .note-list .empty { padding: 6px 2px; color: var(--muted); font-size: 13px; }

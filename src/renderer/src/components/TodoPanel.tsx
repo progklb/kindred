@@ -43,7 +43,7 @@ export function TodoPanel({ tree, onToggle, onEdit, onAdd, onGoTo, onClose }: {
   const done = all.filter((n) => n.done)
 
   return (
-    <section className="todo-panel" onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
+    <section className="todo-panel" data-own-scroll onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       <header>
         <h3><Icon name="list" size={16} /> To-do</h3>
         <div className="row tight">

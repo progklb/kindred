@@ -106,6 +106,23 @@ await win.fill('.modal textarea', 'Ask Mum about the Whitakers')
 await win.click('.modal-footer .btn-primary')
 await win.waitForSelector('.todo-panel .note-row:has-text("Whitakers") .note-person:has-text("General")')
 await win.screenshot({ path: `${shots}/2d-notes.png` })
+// A long to-do list scrolls itself instead of panning the tree.
+for (let i = 1; i <= 14; i++) {
+  await win.click('.todo-panel .add-link')
+  await win.fill('.modal textarea', `Scroll test note ${i}`)
+  await win.click('.modal-footer .btn-primary')
+}
+const list = win.locator('.todo-panel .note-list')
+const worldBefore = await win.getAttribute('.tree-world', 'style')
+await list.hover()
+await win.mouse.wheel(0, 400)
+await win.waitForTimeout(300)
+if ((await list.evaluate((el) => el.scrollTop)) === 0) throw new Error('The to-do list did not scroll')
+if ((await win.getAttribute('.tree-world', 'style')) !== worldBefore) throw new Error('Scrolling the to-do list moved the tree')
+for (let i = 1; i <= 14; i++) {
+  await win.click(`.todo-panel .note-main:text-is("Scroll test note ${i}")`)
+  await win.click('.modal-footer button:has-text("Delete")')
+}
 await win.click('.todo-panel .note-row:has-text("summer album") .tick')
 await win.waitForSelector('.sticky', { state: 'detached' })
 if ((await win.textContent('.topbar .count-badge')).trim() !== '1') throw new Error('Expected one open to-do')
@@ -149,7 +166,8 @@ await app.evaluate(({ dialog }, save) => {
 await win.click('text=My trees')
 await win.click('.tree-card:has-text("The Smith family") .tree-card-menu')
 await win.click('.menu button:has-text("Export")')
-await win.waitForSelector('.toast:has-text("Exported")')
+// Wait for this export's own toast, not one left over from the earlier export.
+await win.waitForSelector('.toast:has-text("Smith.kindred.json")')
 if (readdirSync(join(dataDir, 'export', 'Smith.media')).length !== 5) errors.push('Photos were not exported')
 await stubOpen([photoExport])
 await win.click('.trees-head button:has-text("Import")')
