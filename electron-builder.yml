@@ -8,9 +8,20 @@ files:
   - package.json
 mac:
   category: public.app-category.lifestyle
-  target: [dmg]
+  # Ad-hoc signature: not notarised, but a complete, valid signature so macOS offers "Open Anyway".
+  identity: "-"
+  hardenedRuntime: false
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
 win:
-  target: [nsis]
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: ${productName}-${version}-windows-setup.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Kindred

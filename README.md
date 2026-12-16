@@ -39,7 +39,24 @@ npm run dev
 
 `npm run dev` opens the app with live reloading while you change the code.
 
-## Building an installer
+## Installing
+
+Download the installer for your computer from the
+[releases page](https://github.com/progklb/kindred/releases):
+
+- **Mac with Apple Silicon (M1 or later):** `Kindred-…-mac-arm64.dmg`
+- **Intel Mac:** `Kindred-…-mac-x64.dmg`
+- **Windows:** `Kindred-…-windows-setup.exe` (or the `windows-x64.zip`: unzip it and run `Kindred.exe`)
+
+Kindred isn't signed with a paid Apple or Microsoft certificate yet, so the
+first launch shows a warning:
+
+- **Mac:** open the `.dmg`, drag Kindred to Applications and open it. When
+  macOS says it can't verify the app, open **System Settings → Privacy &
+  Security**, scroll down and click **Open Anyway**.
+- **Windows:** if SmartScreen appears, click **More info → Run anyway**.
+
+## Building the installers
 
 ```bash
 npm run dist:mac
@@ -49,9 +66,11 @@ npm run dist:mac
 npm run dist:win
 ```
 
-Installers land in `release/`. Build the Windows installer on a Windows PC; it
-hasn't been tested there yet. The builds aren't code-signed, so macOS and
-Windows may warn about or block a copy downloaded onto another computer.
+Installers land in `release/`. The Windows installer needs a Windows PC (or
+an Intel Mac); on an Apple Silicon Mac, `npm run dist:win:zip` makes the zip
+version instead. Pushing a version tag such as `v0.2` to GitHub builds both
+installers on GitHub's machines and attaches them to that release
+([workflow](.github/workflows/installers.yml)).
 
 ## Checks
 
