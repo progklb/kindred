@@ -36,7 +36,7 @@ const people = [
   person('rose', 'Rose', 'Whitaker', 'female', '1932', { death: '2015', portraits: ['p_rose'] }),
   person('arthur', 'Arthur', 'Whitaker', 'male', '1926', { death: '1998', portraits: ['p_arthur'] }),
   person('dorothy', 'Dorothy', 'Ashworth', 'female', '1931', { death: '2011', portraits: ['p_dorothy'] }),
-  person('george', 'George', 'Ashworth', 'male', '1928', { death: '2004' })
+  person('george', 'George', 'Ashworth', 'male', '1928', { death: '2004', notes: 'George Ashworth was a signalman, gardener and tireless letter-writer who spent most of his life within a mile of Mill Lane. Much of what we know comes from the letters Clara found in the attic: https://example.org/ashworth-letters\n\nEarly life\n\n• Born in 1928, the youngest of four, above his father\'s bakery on Church Street.\n• Left school at fourteen to work on the railway, first as a porter and then in the signal box at Thornbury Junction.\n• Remembered by his sister as "the one who always had a pencil behind his ear".\n\nThe railway years\n\nGeorge worked the signal box for thirty-one years. His logbooks survive, and they record snowstorms, late trains and, in 1963, the night the line flooded and he walked four miles to warn the next station.\n\nHe met Dorothy at a dance at the Railway Institute in 1950. They married two years later at St Mary\'s and moved into the house on Mill Lane, where they stayed for the rest of their lives.\n\nLater life\n\n• Retired in 1990 and turned the back garden into an allotment that won the village show three years running.\n• Wrote to each of his grandchildren every month, always with a drawing in the corner.\n• Kept bees, badly, by his own account.\n\nSources\n\nThe family Bible, George\'s logbooks (1959–1990), and letters held by Clara. See also [the village history society](https://example.org/thornbury-history).' })
 ]
 let n = 0
 const child = (childId, ...parents) => parents.map((parentId) => ({ id: `rel_${++n}`, type: 'parent-child', parentId, childId, kind: 'biological' }))
@@ -159,7 +159,20 @@ try {
   await win.keyboard.press('Escape')
   await theme('Dark')
   await shot('family-tree-dark')
+  await win.click('.people-list button:has-text("George")')
+  // Widen the panel the way a person would: drag its left edge.
+  const edge = await win.locator('.panel-resize').boundingBox()
+  await win.mouse.move(edge.x, edge.y + 400)
+  await win.mouse.down()
+  await win.mouse.move(edge.x - 140, edge.y + 400, { steps: 5 })
+  await win.mouse.up()
+  await shot('life-story-panel')
+  await win.click('.panel .read-more')
+  await shot('life-story-dark')
+  await win.keyboard.press('Escape')
+  await win.mouse.dblclick(edge.x - 140, edge.y + 400)
   await theme('Light')
+  await win.click('.people-list button:has-text("Clara")')
   await win.click('.panel .btn-primary:has-text("Edit")')
   await win.evaluate(() => document.activeElement.blur())
   await shot('edit-person')

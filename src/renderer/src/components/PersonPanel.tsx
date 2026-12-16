@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
 import { PhotoGrid } from './PhotoGrid'
 import { Icon } from './Icon'
+import { RichText } from './RichText'
+import { StoryReader } from './StoryReader'
+import { readingMinutes } from '@shared/richtext'
 
 const PARTNER_KINDS: { value: PartnershipKind; label: string }[] = [
   { value: 'marriage', label: 'Married' },
@@ -63,6 +66,65 @@ function PersonChip({ person, onClick, onUnlink, extra }: { person: Person; onCl
   )
 }
 
+const WIDTH_KEY = 'kindred.panelWidth'
+const DEFAULT_WIDTH = 320
+const clampWidth = (w: number) => Math.round(Math.max(300, Math.min(w, 900, window.innerWidth - 560)))
+
+/** The panel's width, dragged from its left edge and remembered between sessions. */
+function usePanelWidth() {
+  const [width, setWidth] = useState(() => clampWidth(Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH))
+  useEffect(() => localStorage.setItem(WIDTH_KEY, String(width)), [width])
+  useEffect(() => {
+    const onResize = () => setWidth((w) => clampWidth(w))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const handle = (
+    <div className="panel-resize" role="separator" aria-orientation="vertical" aria-label="Resize the panel" tabIndex={0}
+      aria-valuenow={width} title="Drag to resize · double-click to reset"
+      onPointerDown={(e) => {
+        e.preventDefault()
+        const startX = e.clientX
+        const startW = width
+        const el = e.currentTarget
+        el.setPointerCapture(e.pointerId)
+        document.body.classList.add('resizing')
+        const move = (ev: PointerEvent) => setWidth(clampWidth(startW + startX - ev.clientX))
+        const up = () => {
+          el.removeEventListener('pointermove', move)
+          el.removeEventListener('pointerup', up)
+          document.body.classList.remove('resizing')
+        }
+        el.addEventListener('pointermove', move)
+        el.addEventListener('pointerup', up)
+      }}
+      onDoubleClick={() => setWidth(clampWidth(DEFAULT_WIDTH))}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') setWidth((w) => clampWidth(w + 40))
+        if (e.key === 'ArrowRight') setWidth((w) => clampWidth(w - 40))
+      }} />
+  )
+  return { width, handle }
+}
+
+/** Long stories show as a preview; the full text opens in a reading view. */
+function Story({ tree, person, onEdit }: { tree: FamilyTree; person: Person; onEdit: () => void }) {
+  const [reading, setReading] = useState(false)
+  const text = person.notes!
+  const long = text.length > 700 || text.split('\n').length > 12
+  return (
+    <section className={`notes ${long ? 'clamped' : ''}`}>
+      <RichText text={text} />
+      {long && (
+        <button className="btn btn-small read-more" onClick={() => setReading(true)}>
+          <Icon name="book" size={15} /> Read full story <span className="muted">· {readingMinutes(text)} min</span>
+        </button>
+      )}
+      {reading && <StoryReader tree={tree} person={person} onClose={() => setReading(false)} onEdit={() => { setReading(false); onEdit() }} />}
+    </section>
+  )
+}
+
 export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; person: Person; actions: PanelActions }) {
   const parents = parentsOf(tree, person.id)
   const partners = partnersOf(tree, person.id)
@@ -91,9 +153,12 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
     seen.current = { personId: person.id, ids }
   }, [collections, person.id])
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes('Files')
+  const { width, handle } = usePanelWidth()
 
   return (
-    <aside className={`panel ${dropping ? 'dropping' : ''}`}
+    <>
+    {handle}
+    <aside className={`panel ${dropping ? 'dropping' : ''}`} style={{ width }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); setDropping(true) } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false) }}
       onDrop={(e) => {
@@ -130,7 +195,7 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
         <Fact label="Died" value={person.isLiving ? undefined : eventText(person.death) || 'Date unknown'} />
         <Fact label="Birth surname" value={person.birthSurname} />
       </dl>
-      {person.notes && <p className="notes">{person.notes}</p>}
+      {person.notes && <Story tree={tree} person={person} onEdit={actions.onEdit} />}
 
       <section className="todos">
         <div className="section-head">
@@ -233,5 +298,6 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
         <button className="btn btn-small link-existing" onClick={actions.onLinkExisting}>Link someone already in this tree…</button>
       </section>
     </aside>
+    </>
   )
 }

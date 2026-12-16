@@ -4,12 +4,14 @@ import { Icon } from './Icon'
 /** Open modals, newest last, so Escape only closes the one on top. */
 const stack: symbol[] = []
 
-export function Modal({ title, onClose, children, footer, width = 520 }: {
+export function Modal({ title, onClose, children, footer, width = 520, tall = false }: {
   title: string
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
   width?: number
+  /** Fill the window's height, e.g. for reading. */
+  tall?: boolean
 }) {
   useEffect(() => {
     const me = Symbol('modal')
@@ -24,7 +26,7 @@ export function Modal({ title, onClose, children, footer, width = 520 }: {
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal aria-label={title} style={{ width }}>
+      <div className="modal" role="dialog" aria-modal aria-label={title} style={{ width, height: tall ? 'calc(100vh - 60px)' : undefined }}>
         <header className="modal-header">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" /></button>

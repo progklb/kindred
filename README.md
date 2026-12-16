@@ -14,6 +14,9 @@ A friendly personal family tree app for Mac and Windows.
 - **Sticky notes and to-dos**: right-click anyone to leave yourself a note
   ("scan Grandad's army album"). It sticks to their card in the tree and shows in a
   to-do list you can tick off. Right-click empty space for a general note.
+- **Life stories**: paste in a long biography and Kindred lays it out with
+  paragraphs, headings, lists and clickable links. Long stories open in a
+  wide reading view, and you can drag the person panel wider.
 - Forgiving dates: type `1950`, `Mar 1950`, `12/03/1950` or `about 1925`.
 - **Undo/redo**, automatic saving, search, and light/dark themes (or follow the system).
 - **Export/import** as readable JSON (plus a folder of photos) that's documented for people and AI tools
@@ -109,7 +112,7 @@ Recycle Bin.
 
 ## More
 
-- Release notes: [v0.2.1](docs/releases/v0.2.1.md), [v0.2](docs/releases/v0.2.md), [v0.1](docs/releases/v0.1.md)
+- Release notes: [v0.3](docs/releases/v0.3.md), [v0.2](docs/releases/v0.2.md), [v0.1](docs/releases/v0.1.md)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is organised and how to extend it
 - [docs/FORMAT.md](docs/FORMAT.md): the file format
 - [docs/example.kindred.json](docs/example.kindred.json): a sample tree to import

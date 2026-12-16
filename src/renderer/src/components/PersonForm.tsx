@@ -162,8 +162,9 @@ export function PersonForm({ title, initial, saveLabel = 'Save', otherParentOpti
         {!isLiving && <EventFields label="Death" value={death} onChange={setDeath} />}
 
         <label className="field">
-          <span>Notes</span>
-          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Stories, occupations, where the information came from…" />
+          <span>Life story and notes</span>
+          <textarea rows={notes.length > 300 ? 12 : 4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Stories, occupations, where the information came from…" />
+          <small className="hint">Leave a blank line between paragraphs. Start a line with “•” or “-” for a list, or “#” for a heading. Links become clickable.</small>
         </label>
         <button type="submit" hidden />
       </form>
