@@ -406,3 +406,68 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 .about-people { font-size: 13px; color: var(--muted); }
 button.link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font-weight: 500; }
 button.link:hover { text-decoration: underline; }
+
+/* ---------- sticky notes and to-dos ---------- */
+:root {
+  --note-yellow: #fbe99a; --note-pink: #f9c9cf; --note-green: #cfe8c4; --note-blue: #c9def3; --note-ink: #3a3326;
+}
+[data-theme='dark'] {
+  --note-yellow: #e6cf6c; --note-pink: #e3a3ad; --note-green: #a9cf9b; --note-blue: #a1bfdf; --note-ink: #2a241a;
+}
+.note-yellow { --note: var(--note-yellow); }
+.note-pink { --note: var(--note-pink); }
+.note-green { --note: var(--note-green); }
+.note-blue { --note: var(--note-blue); }
+
+.sticky {
+  position: absolute; left: 0; top: 0; z-index: 2; width: 132px; min-height: 34px; padding: 6px 9px 7px;
+  border: none; border-radius: 2px 2px 10px 2px; background: var(--note); color: var(--note-ink);
+  font: inherit; font-size: 11.5px; line-height: 1.3; text-align: left; cursor: pointer;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12), 0 4px 10px rgba(0, 0, 0, 0.14);
+  transition: box-shadow 0.15s;
+}
+.sticky:hover { box-shadow: 0 1px 1px rgba(0, 0, 0, 0.14), 0 8px 18px rgba(0, 0, 0, 0.2); }
+.sticky.stacked { box-shadow: 3px 3px 0 -1px var(--note), 3px 3px 0 0 rgba(0, 0, 0, 0.12), 0 4px 10px rgba(0, 0, 0, 0.14); }
+.sticky-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sticky-count { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ink); color: var(--bg); font-size: 10.5px; font-weight: 700; line-height: 18px; text-align: center; }
+
+.context-menu { position: fixed; top: auto; right: auto; z-index: 60; min-width: 210px; }
+.menu-title { padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+
+.todo-panel {
+  position: absolute; top: 14px; right: 14px; z-index: 4; width: 290px; max-height: calc(100% - 90px);
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); cursor: default;
+}
+.todo-panel header { display: flex; align-items: center; justify-content: space-between; }
+.todo-panel h3 { display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.todo-panel .add-link { margin: 0; }
+.todo-panel .note-list { overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.todo-panel > .btn { align-self: flex-start; }
+.note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.note-list .empty { padding: 6px 2px; color: var(--muted); font-size: 13px; }
+.note-row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 9px; border-radius: 8px; background: color-mix(in srgb, var(--note) 38%, var(--surface)); border-left: 4px solid var(--note); }
+.note-row.done { background: var(--surface-2); border-left-color: var(--border); }
+.note-row.done .note-main { text-decoration: line-through; color: var(--muted); }
+.tick { flex-shrink: 0; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; padding: 0; border: 1.5px solid var(--muted); border-radius: 5px; background: var(--surface); color: var(--accent-ink); cursor: pointer; }
+.tick:hover { border-color: var(--accent); }
+.tick[aria-checked='true'] { background: var(--accent); border-color: var(--accent); }
+.note-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.note-main { padding: 0; border: none; background: none; color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-main:hover { text-decoration: underline; text-decoration-color: var(--muted); }
+.note-person { align-self: flex-start; padding: 0; border: none; background: none; font-size: 12px; }
+button.note-person { color: var(--accent); cursor: pointer; font-weight: 500; }
+button.note-person:hover { text-decoration: underline; }
+.todos { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 16px; }
+.todos .section-head { margin-bottom: 6px; }
+
+.note-text { width: 100%; resize: vertical; padding: 12px 14px; border: none; border-radius: 4px 4px 14px 4px; background: var(--note); color: var(--note-ink); font: inherit; font-size: 15px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
+.note-text::placeholder { color: color-mix(in srgb, var(--note-ink) 55%, transparent); }
+.note-text:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatches { display: flex; gap: 6px; padding-top: 4px; }
+.swatch { width: 26px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--note); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.swatch.on { border-color: var(--ink); }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.danger-text { color: var(--danger); }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.count-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: 2px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }

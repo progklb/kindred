@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FamilyTree, Id, Person } from '@shared/model'
-import { displayName, lifespan } from '@shared/ops'
+import { displayName, lifespan, notesForPerson } from '@shared/ops'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { CARD_H, CARD_W, layoutFamily } from './layout'
@@ -16,12 +16,17 @@ function shortName(p: Person): string {
 }
 
 
-export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }: {
+export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent, onContextMenu, onOpenNote, children }: {
   tree: FamilyTree
   focusId: Id
   selectedId?: Id
   onSelect: (id: Id) => void
   onAddParent: () => void
+  /** Right-click on a person (personId) or on empty canvas (no personId), in window coordinates. */
+  onContextMenu: (x: number, y: number, personId?: Id) => void
+  onOpenNote: (noteId: Id) => void
+  /** Overlays drawn above the canvas, such as the to-do list. */
+  children?: React.ReactNode
 }) {
   const layout = useMemo(() => layoutFamily(tree, focusId), [tree, focusId])
   const box = useRef<HTMLDivElement>(null)
@@ -110,7 +115,8 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
 
   return (
     <div className={`tree-canvas ${drag.current?.moved ? 'dragging' : ''}`} ref={box}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+      onContextMenu={(e) => { e.preventDefault(); onContextMenu(e.clientX, e.clientY) }}>
       <div className={`tree-world ${animate ? 'animate' : ''}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="tree-lines" width="1" height="1">
           {layout.lines.map((l, i) => (
@@ -124,6 +130,7 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
               className={`person-card sex-${n.person.sex} role-${n.role} ${n.person.id === selectedId ? 'selected' : ''} ${n.person.isLiving ? '' : 'deceased'} ${n.person.id === tree.homePersonId ? 'is-home' : ''}`}
               style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: CARD_W, height: CARD_H }}
               onClick={clicked(() => onSelect(n.person!.id))}
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(e.clientX, e.clientY, n.person!.id) }}
               title={`${displayName(n.person)} — click to centre the tree here`}
             >
               <Avatar tree={tree} person={n.person} className="avatar" />
@@ -141,7 +148,22 @@ export function TreeCanvas({ tree, focusId, selectedId, onSelect, onAddParent }:
             </button>
           )
         )}
+        {layout.nodes.map((n) => {
+          const notes = n.person ? notesForPerson(tree, n.person.id, false) : []
+          if (!notes.length) return null
+          return (
+            <button key={`note-${n.key}`} className={`sticky note-${notes[0].color} ${notes.length > 1 ? 'stacked' : ''}`}
+              style={{ transform: `translate(${n.x + CARD_W - 132}px, ${n.y - 30}px) rotate(-2deg)` }}
+              title={notes.map((x) => `• ${x.text}`).join('\n')}
+              onClick={clicked(() => onOpenNote(notes[0].id))}
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(e.clientX, e.clientY, n.person!.id) }}>
+              <span className="sticky-text">{notes[0].text}</span>
+              {notes.length > 1 && <span className="sticky-count">+{notes.length - 1}</span>}
+            </button>
+          )
+        })}
       </div>
+      {children}
 
       <div className="canvas-controls" onPointerDown={(e) => e.stopPropagation()}>
         <button className="icon-btn" onClick={() => zoomAt(1 / 1.2)} title="Zoom out"><Icon name="zoomOut" /></button>

@@ -1,6 +1,7 @@
-import type { FamilyTree, Id, LifeEvent, MediaItem, Partnership, PartnershipKind, Person } from '@shared/model'
+import type { FamilyTree, Id, LifeEvent, MediaItem, Note, Partnership, PartnershipKind, Person } from '@shared/model'
+import { NoteRow } from './TodoPanel'
 import { formatEventDate } from '@shared/dates'
-import { childrenOf, collectionsForPerson, displayName, findPartnership, lifespan, mediaForPerson, mediaInCollection, portraitsFor, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
+import { childrenOf, collectionsForPerson, notesForPerson, displayName, findPartnership, lifespan, mediaForPerson, mediaInCollection, portraitsFor, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
 import { PhotoGrid } from './PhotoGrid'
@@ -26,6 +27,9 @@ export interface PanelActions {
   onDropPhotos: (files: File[], collectionId?: Id) => void
   onOpenPhoto: (mediaId: Id, list: MediaItem[]) => void
   onNewCollection: () => void
+  onAddNote: () => void
+  onEditNote: (note: Note) => void
+  onToggleNote: (note: Note) => void
 }
 
 function Fact({ label, value }: { label: string; value?: string }) {
@@ -127,6 +131,20 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
         <Fact label="Birth surname" value={person.birthSurname} />
       </dl>
       {person.notes && <p className="notes">{person.notes}</p>}
+
+      <section className="todos">
+        <div className="section-head">
+          <h3>To-do</h3>
+          <button className="add-link" onClick={actions.onAddNote}><Icon name="plus" size={14} /> Add note</button>
+        </div>
+        {notesForPerson(tree, person.id).length > 0 && (
+          <ul className="note-list">
+            {notesForPerson(tree, person.id).map((n) => (
+              <NoteRow key={n.id} tree={tree} note={n} onToggle={() => actions.onToggleNote(n)} onEdit={() => actions.onEditNote(n)} />
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="photos">
         <div className="section-head">

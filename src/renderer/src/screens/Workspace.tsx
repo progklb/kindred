@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ThemeSource } from '@shared/api'
-import type { Collection, FamilyTree, Id, MediaItem } from '@shared/model'
+import type { Collection, FamilyTree, Id, MediaItem, Note } from '@shared/model'
 import type { AddPhotosResult } from '@shared/api'
 import {
+  addNote, openNotes, removeNote, updateNote,
   addMedia, createCollection, removeCollection, removeMedia, setMainPortrait, setPortrait, updateCollection, updateMedia,
   addPerson, addRelative, displayName, emptyPersonDraft, lifespan, linkParentChild, linkPartners, parentsOf,
   partnersOf, personById, removePerson, removeRelationship, searchPeople, setHomePerson, updatePartnership,
@@ -16,6 +17,9 @@ import { PersonPanel } from '../components/PersonPanel'
 import { PhotoViewer, type PhotoEdit } from '../components/PhotoViewer'
 import { CollectionDialog, type CollectionDraft } from '../components/CollectionDialog'
 import { PhotoLibrary, type LibraryView } from './PhotoLibrary'
+import { ContextMenu } from '../components/ContextMenu'
+import { NoteDialog, type NoteDraft } from '../components/NoteDialog'
+import { TodoPanel } from '../components/TodoPanel'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useUi } from '../components/Ui'
 import { useTreeDoc } from '../state/useTreeDoc'
@@ -46,6 +50,10 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
   const [viewing, setViewing] = useState<{ id: Id; list: Id[]; personId?: Id } | null>(null)
   const [collectionForm, setCollectionForm] = useState<{ editing?: Collection; personIds?: Id[] } | null>(null)
   const [query, setQuery] = useState('')
+  const [menu, setMenu] = useState<{ x: number; y: number; personId?: Id } | null>(null)
+  const [noteForm, setNoteForm] = useState<{ note?: Note; personId?: Id } | null>(null)
+  const [showTodos, setShowTodos] = useState(() => localStorage.getItem('kindred.showTodos') !== 'false')
+  useEffect(() => localStorage.setItem('kindred.showTodos', String(showTodos)), [showTodos])
   const searchRef = useRef<HTMLInputElement>(null)
 
   // Keep the focus valid after deletes and undo.
@@ -225,6 +233,19 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
     if (ok) apply((t) => removePerson(t, focus.id))
   }
 
+  const saveNote = (draft: NoteDraft) => {
+    const editing = noteForm?.note
+    if (editing) apply((t) => updateNote(t, editing.id, { text: draft.text, color: draft.color, done: draft.done, personId: draft.personId ?? null }))
+    else {
+      apply((t) => addNote(t, draft.text, { personId: draft.personId, color: draft.color }).tree)
+      setShowTodos(true)
+    }
+    setNoteForm(null)
+  }
+  const toggleNote = (n: Note) => apply((t) => updateNote(t, n.id, { done: !n.done }))
+  const deleteNote = (n: Note) => { apply((t) => removeNote(t, n.id)); setNoteForm(null); ui.toast('Note deleted. Undo brings it back.') }
+  const openNoteCount = openNotes(tree).length
+
   const people = searchPeople(tree, query)
   const statusText = { saved: 'All changes saved', saving: 'Saving…', error: 'Could not save' }[doc.status]
 
@@ -245,6 +266,11 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
         <div className="topbar-right no-drag">
           <button className="icon-btn" disabled={!doc.canUndo} onClick={doc.undo} title="Undo (⌘Z / Ctrl+Z)"><Icon name="undo" /></button>
           <button className="icon-btn" disabled={!doc.canRedo} onClick={doc.redo} title="Redo (⇧⌘Z / Ctrl+Y)"><Icon name="redo" /></button>
+          {mode === 'tree' && (
+            <button className={`btn ${showTodos ? 'on' : ''}`} onClick={() => setShowTodos(!showTodos)} title={showTodos ? 'Hide the to-do list' : 'Show the to-do list'}>
+              <Icon name="list" size={16} /> To-do{openNoteCount > 0 && <span className="count-badge">{openNoteCount}</span>}
+            </button>
+          )}
           <button className="btn" onClick={exportTree} title="Save a copy of this tree as a file"><Icon name="export" size={16} /> Export</button>
           <ThemeToggle value={theme} onChange={onTheme} />
         </div>
@@ -290,7 +316,14 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
         <main className="stage">
           {focus ? (
             <TreeCanvas tree={tree} focusId={focus.id} selectedId={focus.id} onSelect={setFocusId}
-              onAddParent={() => setForm({ mode: 'relative', anchorId: focus.id, role: 'parent' })} />
+              onAddParent={() => setForm({ mode: 'relative', anchorId: focus.id, role: 'parent' })}
+              onContextMenu={(x, y, personId) => setMenu({ x, y, personId })}
+              onOpenNote={(id) => setNoteForm({ note: tree.notes.find((n) => n.id === id) })}>
+              {showTodos && (
+                <TodoPanel tree={tree} onToggle={toggleNote} onEdit={(note) => setNoteForm({ note })} onAdd={() => setNoteForm({})}
+                  onGoTo={setFocusId} onClose={() => setShowTodos(false)} />
+              )}
+            </TreeCanvas>
           ) : (
             <div className="welcome">
               <div className="welcome-mark"><Icon name="tree" size={40} /></div>
@@ -320,7 +353,10 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
             onAddPhotos: (collectionId) => choosePhotos({ personId: focus.id, collectionId }),
             onDropPhotos: (files, collectionId) => dropPhotos(files, { personId: focus.id, collectionId }),
             onOpenPhoto: (id, list) => openPhoto(id, list, focus.id),
-            onNewCollection: () => setCollectionForm({ personIds: [focus.id] })
+            onNewCollection: () => setCollectionForm({ personIds: [focus.id] }),
+            onAddNote: () => setNoteForm({ personId: focus.id }),
+            onEditNote: (note) => setNoteForm({ note }),
+            onToggleNote: toggleNote
           }} />
         )}
       </div>
@@ -337,6 +373,27 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
           onDelete={deletePhoto}
           onNavigate={(id) => setViewing({ ...viewing, id })}
           onClose={() => setViewing(null)} />
+      )}
+      {menu && (() => {
+        const p = personById(tree, menu.personId)
+        return (
+          <ContextMenu x={menu.x} y={menu.y} title={p ? displayName(p) : undefined} onClose={() => setMenu(null)}
+            items={p ? [
+              { label: 'Add a note…', icon: 'note', onClick: () => setNoteForm({ personId: p.id }) },
+              { label: 'Edit details…', icon: 'edit', onClick: () => { setFocusId(p.id); setForm({ mode: 'edit', id: p.id }) } },
+              { label: 'Add photos…', icon: 'image', onClick: () => choosePhotos({ personId: p.id }) },
+              { label: 'Centre the tree here', icon: 'tree', onClick: () => setFocusId(p.id) }
+            ] : [
+              { label: 'Add a general note…', icon: 'note', onClick: () => setNoteForm({}) },
+              { label: showTodos ? 'Hide the to-do list' : 'Show the to-do list', icon: 'list', onClick: () => setShowTodos(!showTodos) },
+              { label: 'Add person…', icon: 'plus', onClick: () => setForm({ mode: 'new' }) }
+            ]} />
+        )
+      })()}
+      {noteForm && (
+        <NoteDialog tree={tree} note={noteForm.note} personId={noteForm.personId}
+          onSave={saveNote} onCancel={() => setNoteForm(null)}
+          onDelete={noteForm.note ? () => deleteNote(noteForm.note!) : undefined} />
       )}
       {collectionForm && (
         <CollectionDialog tree={tree} initial={collectionForm.editing ?? { personIds: collectionForm.personIds }}
