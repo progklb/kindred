@@ -11,10 +11,10 @@
  * upgrades the previous version, so old exports keep importing.
  */
 import { isValidPartialDate } from './dates'
-import type { Collection, FamilyTree, LifeEvent, MediaItem, Person, Relationship } from './model'
+import type { Collection, FamilyTree, Note, LifeEvent, MediaItem, Person, Relationship } from './model'
 
 export const FORMAT_ID = 'kindred.family-tree'
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 export const FILE_EXTENSION = '.kindred.json'
 
 export const ABOUT_TEXT =
@@ -24,6 +24,7 @@ export const ABOUT_TEXT =
   '(exact, about, before, after). "tree.media" lists photos: each image file is in the folder named by "mediaFolder" ' +
   '(relative to this file) and is linked to people by "personIds" and to "tree.collections" (named albums) by "collectionIds". ' +
   'A person\'s "portraitMediaIds" lists their portraits, main one first. ' +
+  '"tree.notes" holds sticky notes and to-dos, optionally pinned to a person by "personId". ' +
   'Full spec: docs/FORMAT.md in the Kindred source.'
 
 export interface KindredFile {
@@ -90,7 +91,9 @@ const MIGRATIONS: Record<number, (file: any) => any> = {
         return portraitMediaId ? { ...rest, portraitMediaIds: [portraitMediaId] } : rest
       })
     }
-  })
+  }),
+  // v4 added sticky notes / to-dos.
+  3: (file) => ({ ...file, schemaVersion: 4, tree: { ...file.tree, notes: file.tree?.notes ?? [] } })
 }
 
 export function parseFile(text: string): ParseResult {
@@ -123,6 +126,7 @@ const SEXES = ['female', 'male', 'other', 'unknown']
 const QUALIFIERS = ['exact', 'about', 'before', 'after']
 const PARENT_KINDS = ['biological', 'adoptive', 'step', 'foster', 'unknown']
 const PARTNER_KINDS = ['marriage', 'civil-partnership', 'partnership', 'unknown']
+const NOTE_COLORS = ['yellow', 'pink', 'green', 'blue']
 const END_REASONS = ['divorce', 'separation', 'death', 'unknown']
 
 /** Media file names are plain names with no folders, so a file can never point outside its media folder. */
@@ -280,6 +284,26 @@ export function validateTree(raw: any): ParseResult {
     else delete p.portraitMediaIds
   }
 
+  const notes: Note[] = []
+  const noteIds = new Set<string>()
+  ;(Array.isArray(raw.notes) ? raw.notes : []).forEach((n: any, i: number) => {
+    if (!n || typeof n !== 'object' || !str(n.id) || !n.id || noteIds.has(n.id) || !str(n.text)) {
+      warnings.push(`Note #${i + 1}: skipped because its id or text is missing.`)
+      return
+    }
+    const note: Note = {
+      id: n.id,
+      text: n.text,
+      done: n.done === true,
+      color: NOTE_COLORS.includes(n.color) ? n.color : 'yellow',
+      createdAt: str(n.createdAt) ? n.createdAt : now
+    }
+    if (str(n.personId) && ids.has(n.personId)) note.personId = n.personId
+    if (note.done && str(n.doneAt)) note.doneAt = n.doneAt
+    noteIds.add(n.id)
+    notes.push(note)
+  })
+
   const tree: FamilyTree = {
     id: raw.id,
     name: optStr(raw.name) ?? 'Imported tree',
@@ -287,6 +311,7 @@ export function validateTree(raw: any): ParseResult {
     relationships,
     media,
     collections,
+    notes,
     createdAt: str(raw.createdAt) ? raw.createdAt : now,
     updatedAt: str(raw.updatedAt) ? raw.updatedAt : now
   }

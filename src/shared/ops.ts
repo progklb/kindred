@@ -8,6 +8,8 @@
 import { newId, nowIso } from './ids'
 import { yearOf } from './dates'
 import type {
+  Note,
+  NoteColor,
   Collection,
   FamilyTree,
   Id,
@@ -23,7 +25,7 @@ import type {
 
 export function createTree(name: string, description?: string): FamilyTree {
   const now = nowIso()
-  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], collections: [], createdAt: now, updatedAt: now }
+  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], collections: [], notes: [], createdAt: now, updatedAt: now }
 }
 
 /** The fields a person edits in the form (everything except ids, timestamps and the portrait). */
@@ -72,7 +74,9 @@ export function removePerson(tree: FamilyTree, id: Id): FamilyTree {
     homePersonId: tree.homePersonId === id ? remaining[0]?.id : tree.homePersonId,
     // Photos are kept (they may show other people too) but no longer tag this person.
     media: tree.media.map((m) => (m.personIds.includes(id) ? { ...m, personIds: m.personIds.filter((x) => x !== id) } : m)),
-    collections: tree.collections.map((c) => (c.personIds.includes(id) ? { ...c, personIds: c.personIds.filter((x) => x !== id) } : c))
+    collections: tree.collections.map((c) => (c.personIds.includes(id) ? { ...c, personIds: c.personIds.filter((x) => x !== id) } : c)),
+    // Their notes are kept as general notes rather than lost.
+    notes: tree.notes.map((n) => (n.personId === id ? unpin(n) : n))
   })
 }
 
@@ -310,6 +314,61 @@ export function allMedia(tree: FamilyTree): MediaItem[] {
 export function collectionsForPerson(tree: FamilyTree, personId: Id): Collection[] {
   const viaPhotos = new Set(mediaForPerson(tree, personId).flatMap((m) => m.collectionIds))
   return tree.collections.filter((c) => c.personIds.includes(personId) || viaPhotos.has(c.id))
+}
+
+// ---------- notes and to-dos ----------
+
+function unpin(n: Note): Note {
+  const { personId: _p, ...rest } = n
+  return rest
+}
+
+export function addNote(tree: FamilyTree, text: string, opts: { personId?: Id; color?: NoteColor } = {}): { tree: FamilyTree; note: Note } {
+  const note: Note = { id: newId('note'), text: text.trim(), done: false, color: opts.color ?? 'yellow', createdAt: nowIso() }
+  if (opts.personId) note.personId = opts.personId
+  return { tree: touch(tree, { notes: [...tree.notes, note] }), note }
+}
+
+export type NotePatch = Partial<Pick<Note, 'text' | 'color' | 'done'>> & { personId?: Id | null }
+
+export function updateNote(tree: FamilyTree, id: Id, patch: NotePatch): FamilyTree {
+  return touch(tree, {
+    notes: tree.notes.map((n) => {
+      if (n.id !== id) return n
+      const { personId, ...rest } = patch
+      let next: Note = { ...n, ...rest }
+      if (rest.text !== undefined) next.text = rest.text.trim()
+      if (personId === null) next = unpin(next)
+      else if (personId) next.personId = personId
+      if (rest.done !== undefined && rest.done !== n.done) {
+        if (rest.done) next.doneAt = nowIso()
+        else delete next.doneAt
+      }
+      return next
+    })
+  })
+}
+
+export function removeNote(tree: FamilyTree, id: Id): FamilyTree {
+  return touch(tree, { notes: tree.notes.filter((n) => n.id !== id) })
+}
+
+/** Open notes first (oldest first), then done ones (most recently done first). */
+function noteOrder(a: Note, b: Note): number {
+  if (a.done !== b.done) return a.done ? 1 : -1
+  return a.done ? (b.doneAt ?? '').localeCompare(a.doneAt ?? '') : a.createdAt.localeCompare(b.createdAt)
+}
+
+export function notesForPerson(tree: FamilyTree, personId: Id, includeDone = true): Note[] {
+  return tree.notes.filter((n) => n.personId === personId && (includeDone || !n.done)).sort(noteOrder)
+}
+
+export function openNotes(tree: FamilyTree): Note[] {
+  return tree.notes.filter((n) => !n.done).sort(noteOrder)
+}
+
+export function sortedNotes(tree: FamilyTree): Note[] {
+  return [...tree.notes].sort(noteOrder)
 }
 
 // ---------- queries ----------

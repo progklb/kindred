@@ -90,6 +90,24 @@ export interface Collection {
   createdAt: string
 }
 
+export type NoteColor = 'yellow' | 'pink' | 'green' | 'blue'
+
+/**
+ * A sticky note or to-do, such as "find Grandad's army photos". Pinned to a
+ * person (shown on their card in the tree) or general (no personId).
+ */
+export interface Note {
+  id: Id
+  text: string
+  personId?: Id
+  /** Ticked off. Done notes are hidden from the tree but kept in the list. */
+  done: boolean
+  color: NoteColor
+  createdAt: string
+  /** When it was ticked off. */
+  doneAt?: string
+}
+
 /** The nature of a parent-child link. */
 export type ParentKind = 'biological' | 'adoptive' | 'step' | 'foster' | 'unknown'
 
@@ -129,6 +147,8 @@ export interface FamilyTree {
   media: MediaItem[]
   /** Photo collections. Added in schema version 3. */
   collections: Collection[]
+  /** Sticky notes and to-dos. Added in schema version 4. */
+  notes: Note[]
   createdAt: string
   updatedAt: string
 }
