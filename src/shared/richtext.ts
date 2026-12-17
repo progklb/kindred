@@ -8,6 +8,7 @@
  * - `# Heading` / `## Heading`, or a short line on its own with no closing
  *   punctuation in a longer story (as in "Early Life & Military Career").
  * - Lines starting with `•`, `-`, `*` or `–` are bullet points.
+ * - A line of three or more `-`, `*`, `_` or `—` (e.g. `---`) is a divider.
  * - `**bold**`, `[text](https://…)` and bare `https://…` links.
  */
 
@@ -20,9 +21,11 @@ export type Block =
   | { type: 'heading'; content: Inline[] }
   | { type: 'paragraph'; lines: Inline[][] }
   | { type: 'list'; items: Inline[][] }
+  | { type: 'rule' }
 
 const BULLET = /^\s*(?:[•*–-])\s+/
 const HEADING_MARK = /^\s*#{1,3}\s+/
+const RULE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}|(?:[—–]\s*){2,})$/
 
 export function parseRichText(text: string): Block[] {
   const paragraphs = text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map((p) => p.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim()))
@@ -35,7 +38,10 @@ export function parseRichText(text: string): Block[] {
     const flushPara = () => { if (para.length) blocks.push({ type: 'paragraph', lines: para.map(parseInline) }); para = [] }
     const flushList = () => { if (list.length) blocks.push({ type: 'list', items: list.map(parseInline) }); list = [] }
     for (const line of lines) {
-      if (HEADING_MARK.test(line)) {
+      if (RULE.test(line)) {
+        flushPara(); flushList()
+        blocks.push({ type: 'rule' })
+      } else if (HEADING_MARK.test(line)) {
         flushPara(); flushList()
         blocks.push({ type: 'heading', content: parseInline(line.replace(HEADING_MARK, '').trim()) })
       } else if (BULLET.test(line)) {
@@ -48,8 +54,8 @@ export function parseRichText(text: string): Block[] {
         para.push(line.trim())
       }
     }
-    // A short line standing alone in a longer story reads as a heading.
-    if (long && i < paragraphs.length - 1 && !list.length && para.length === 1 && looksLikeHeading(para[0])) {
+    // A short line standing alone in a longer story reads as a heading (unless a divider follows it).
+    if (long && i < paragraphs.length - 1 && !paragraphs[i + 1].every((l) => RULE.test(l)) && !list.length && para.length === 1 && looksLikeHeading(para[0])) {
       blocks.push({ type: 'heading', content: parseInline(para[0]) })
       para = []
     }

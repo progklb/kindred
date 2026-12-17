@@ -14,7 +14,8 @@ export function RichText({ text, className = '' }: { text: string; className?: s
   return (
     <div className={`rich-text ${className}`}>
       {blocks.map((b, i) =>
-        b.type === 'heading' ? <h4 key={i}><Spans parts={b.content} /></h4>
+        b.type === 'rule' ? <hr key={i} />
+          : b.type === 'heading' ? <h4 key={i}><Spans parts={b.content} /></h4>
           : b.type === 'list' ? <ul key={i}>{b.items.map((item, j) => <li key={j}><Spans parts={item} /></li>)}</ul>
             : <p key={i}>{b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}<Spans parts={l} /></Fragment>)}</p>)}
     </div>

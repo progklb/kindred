@@ -490,6 +490,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .rich-text ul { margin: 0 0 0.75em; padding-left: 1.2em; }
 .rich-text li { margin-bottom: 0.35em; }
 .rich-text li::marker { color: var(--muted); }
+.rich-text hr { margin: 1.3em auto; width: 40%; border: none; border-top: 1px solid var(--border); }
+.story-text hr { width: 30%; margin: 2em auto; border-top-color: var(--muted); opacity: 0.6; }
 .story-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; white-space: nowrap; }
 .story-link::after { content: ' ↗'; font-size: 0.8em; }
 .story-link:hover { text-decoration-color: currentColor; }

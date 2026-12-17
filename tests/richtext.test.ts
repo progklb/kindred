@@ -40,4 +40,17 @@ describe('rich text notes', () => {
     expect(parseInline('See https://a.org/b.').at(-1)).toEqual({ type: 'text', text: '.' })
     expect(shortUrl('not a url')).toBe('not a url')
   })
+
+  it('turns --- lines into dividers', () => {
+    expect(parseRichText('One\n\n---\n\nTwo').map((b) => b.type)).toEqual(['paragraph', 'rule', 'paragraph'])
+    expect(parseRichText('One\n---\nTwo').map((b) => b.type)).toEqual(['paragraph', 'rule', 'paragraph'])
+    expect(parseRichText('***\n\n- - -\n\n___\n\n———').every((b) => b.type === 'rule')).toBe(true)
+    expect(parseRichText('-- not a rule').map((b) => b.type)).toEqual(['paragraph'])
+    expect(parseRichText('- item\n---').map((b) => b.type)).toEqual(['list', 'rule'])
+  })
+
+  it('keeps a short line just before a divider as text, and finds headings after it', () => {
+    const blocks = parseRichText('Intro text here.\n\nThe end of part one\n\n---\n\nWar years\n\nHe flew.')
+    expect(blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph', 'rule', 'heading', 'paragraph'])
+  })
 })
