@@ -1,7 +1,7 @@
 {
   "name": "kindred",
   "productName": "Kindred",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A friendly personal family tree app for Mac and Windows.",
   "main": "./out/main/index.js",
   "author": "Kev",

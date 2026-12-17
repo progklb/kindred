@@ -112,7 +112,7 @@ Recycle Bin.
 
 ## More
 
-- Release notes: [v0.3](docs/releases/v0.3.md), [v0.2](docs/releases/v0.2.md), [v0.1](docs/releases/v0.1.md)
+- Release notes: [v0.3.1](docs/releases/v0.3.1.md), [v0.3](docs/releases/v0.3.md), [v0.2](docs/releases/v0.2.md), [v0.1](docs/releases/v0.1.md)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is organised and how to extend it
 - [docs/FORMAT.md](docs/FORMAT.md): the file format
 - [docs/example.kindred.json](docs/example.kindred.json): a sample tree to import
