@@ -13,6 +13,10 @@ const api: KindredApi = {
   setThemeSource: (source) => ipcRenderer.invoke(IPC.setThemeSource, source),
   choosePhotos: (treeId) => ipcRenderer.invoke(IPC.choosePhotos, treeId),
   addPhotoFiles: (treeId, paths) => ipcRenderer.invoke(IPC.addPhotoFiles, treeId, paths),
+  chooseDocuments: (treeId) => ipcRenderer.invoke(IPC.chooseDocuments, treeId),
+  addDocumentFiles: (treeId, paths) => ipcRenderer.invoke(IPC.addDocumentFiles, treeId, paths),
+  openDocument: (treeId, file) => ipcRenderer.invoke(IPC.openDocument, treeId, file),
+  saveDocumentCopy: (treeId, file, name) => ipcRenderer.invoke(IPC.saveDocumentCopy, treeId, file, name),
   pathForFile: (file) => webUtils.getPathForFile(file)
 }
 

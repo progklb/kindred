@@ -11,10 +11,10 @@
  * upgrades the previous version, so old exports keep importing.
  */
 import { isValidPartialDate } from './dates'
-import type { Collection, FamilyTree, Note, LifeEvent, MediaItem, Person, Relationship } from './model'
+import type { Collection, DocumentItem, FamilyTree, Note, LifeEvent, MediaItem, Person, Relationship } from './model'
 
 export const FORMAT_ID = 'kindred.family-tree'
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 export const FILE_EXTENSION = '.kindred.json'
 
 export const ABOUT_TEXT =
@@ -25,6 +25,7 @@ export const ABOUT_TEXT =
   '(relative to this file) and is linked to people by "personIds" and to "tree.collections" (named albums) by "collectionIds". ' +
   'A person\'s "portraitMediaIds" lists their portraits, main one first. ' +
   '"tree.notes" holds sticky notes and to-dos, optionally pinned to a person by "personId". ' +
+  '"tree.documents" lists attached documents such as PDFs (files in the same "mediaFolder"), each about the people in "personIds". ' +
   'Full spec: docs/FORMAT.md in the Kindred source.'
 
 export interface KindredFile {
@@ -53,7 +54,7 @@ export function toFile(tree: FamilyTree, appVersion: string, mediaFolder?: strin
     app: { name: 'Kindred', version: appVersion },
     tree
   }
-  if (mediaFolder && tree.media.length) file.mediaFolder = mediaFolder
+  if (mediaFolder && (tree.media.length || tree.documents.length)) file.mediaFolder = mediaFolder
   return file
 }
 
@@ -93,7 +94,9 @@ const MIGRATIONS: Record<number, (file: any) => any> = {
     }
   }),
   // v4 added sticky notes / to-dos.
-  3: (file) => ({ ...file, schemaVersion: 4, tree: { ...file.tree, notes: file.tree?.notes ?? [] } })
+  3: (file) => ({ ...file, schemaVersion: 4, tree: { ...file.tree, notes: file.tree?.notes ?? [] } }),
+  // v5 added documents (PDFs and other files attached to people).
+  4: (file) => ({ ...file, schemaVersion: 5, tree: { ...file.tree, documents: file.tree?.documents ?? [] } })
 }
 
 export function parseFile(text: string): ParseResult {
@@ -284,6 +287,39 @@ export function validateTree(raw: any): ParseResult {
     else delete p.portraitMediaIds
   }
 
+  const documents: DocumentItem[] = []
+  const docIds = new Set<string>()
+  ;(Array.isArray(raw.documents) ? raw.documents : []).forEach((d: any, i: number) => {
+    const where = `Document #${i + 1}`
+    if (!d || typeof d !== 'object' || !str(d.id) || !d.id || docIds.has(d.id) || mediaIds.has(d.id)) {
+      warnings.push(`${where}: skipped because its id is missing or repeated.`)
+      return
+    }
+    if (!str(d.file) || !SAFE_FILE_NAME.test(d.file) || media.some((m) => m.file === d.file) || documents.some((x) => x.file === d.file)) {
+      warnings.push(`${where}: skipped because its file name ${JSON.stringify(d.file)} isn't a plain, unique file name.`)
+      return
+    }
+    const doc: DocumentItem = {
+      id: d.id,
+      file: d.file,
+      mimeType: str(d.mimeType) && d.mimeType ? d.mimeType : 'application/octet-stream',
+      title: optStr(d.title) ? d.title : optStr(d.originalName) ? d.originalName : d.file,
+      personIds: Array.isArray(d.personIds) ? [...new Set<string>(d.personIds.filter((x: unknown) => str(x) && ids.has(x)))] : [],
+      createdAt: str(d.createdAt) ? d.createdAt : now
+    }
+    if (optStr(d.originalName)) doc.originalName = d.originalName
+    if (optStr(d.description)) doc.description = d.description
+    if (optStr(d.sourceUrl)) doc.sourceUrl = d.sourceUrl
+    if (typeof d.size === 'number' && d.size >= 0) doc.size = d.size
+    if (d.date != null) {
+      if (str(d.date) && isValidPartialDate(d.date)) doc.date = d.date
+      else warnings.push(`${where}: dropped unreadable date ${JSON.stringify(d.date)}.`)
+    }
+    if (doc.date && QUALIFIERS.includes(d.dateQualifier) && d.dateQualifier !== 'exact') doc.dateQualifier = d.dateQualifier
+    docIds.add(d.id)
+    documents.push(doc)
+  })
+
   const notes: Note[] = []
   const noteIds = new Set<string>()
   ;(Array.isArray(raw.notes) ? raw.notes : []).forEach((n: any, i: number) => {
@@ -312,6 +348,7 @@ export function validateTree(raw: any): ParseResult {
     media,
     collections,
     notes,
+    documents,
     createdAt: str(raw.createdAt) ? raw.createdAt : now,
     updatedAt: str(raw.updatedAt) ? raw.updatedAt : now
   }

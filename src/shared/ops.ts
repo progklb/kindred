@@ -8,6 +8,7 @@
 import { newId, nowIso } from './ids'
 import { yearOf } from './dates'
 import type {
+  DocumentItem,
   Note,
   NoteColor,
   Collection,
@@ -25,7 +26,7 @@ import type {
 
 export function createTree(name: string, description?: string): FamilyTree {
   const now = nowIso()
-  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], collections: [], notes: [], createdAt: now, updatedAt: now }
+  return { id: newId('tree'), name: name.trim() || 'My family', description, people: [], relationships: [], media: [], collections: [], notes: [], documents: [], createdAt: now, updatedAt: now }
 }
 
 /** The fields a person edits in the form (everything except ids, timestamps and the portrait). */
@@ -76,7 +77,8 @@ export function removePerson(tree: FamilyTree, id: Id): FamilyTree {
     media: tree.media.map((m) => (m.personIds.includes(id) ? { ...m, personIds: m.personIds.filter((x) => x !== id) } : m)),
     collections: tree.collections.map((c) => (c.personIds.includes(id) ? { ...c, personIds: c.personIds.filter((x) => x !== id) } : c)),
     // Their notes are kept as general notes rather than lost.
-    notes: tree.notes.map((n) => (n.personId === id ? unpin(n) : n))
+    notes: tree.notes.map((n) => (n.personId === id ? unpin(n) : n)),
+    documents: tree.documents.map((d) => (d.personIds.includes(id) ? { ...d, personIds: d.personIds.filter((x) => x !== id) } : d))
   })
 }
 
@@ -314,6 +316,52 @@ export function allMedia(tree: FamilyTree): MediaItem[] {
 export function collectionsForPerson(tree: FamilyTree, personId: Id): Collection[] {
   const viaPhotos = new Set(mediaForPerson(tree, personId).flatMap((m) => m.collectionIds))
   return tree.collections.filter((c) => c.personIds.includes(personId) || viaPhotos.has(c.id))
+}
+
+// ---------- documents ----------
+
+/** Adds stored documents (from api.chooseDocuments / addDocumentFiles) to the tree, optionally about a person. */
+export function addDocuments(tree: FamilyTree, items: DocumentItem[], opts: { personId?: Id } = {}): FamilyTree {
+  if (!items.length) return tree
+  const added = items.map((d) => (opts.personId && !d.personIds.includes(opts.personId) ? { ...d, personIds: [...d.personIds, opts.personId] } : d))
+  return touch(tree, { documents: [...tree.documents, ...added] })
+}
+
+export type DocumentPatch = Partial<Pick<DocumentItem, 'title' | 'description' | 'date' | 'dateQualifier' | 'sourceUrl' | 'personIds'>>
+
+export function updateDocument(tree: FamilyTree, id: Id, patch: DocumentPatch): FamilyTree {
+  return touch(tree, {
+    documents: tree.documents.map((d) => {
+      if (d.id !== id) return d
+      const next: DocumentItem = { ...d, ...patch }
+      if (patch.title !== undefined) next.title = patch.title.trim() || d.originalName || d.title
+      for (const k of ['description', 'date', 'sourceUrl'] as const) {
+        if (patch[k] !== undefined && !patch[k]!.trim()) delete next[k]
+      }
+      if (!next.date || 'dateQualifier' in patch && !patch.dateQualifier) delete next.dateQualifier
+      if (patch.personIds) next.personIds = [...new Set(patch.personIds)]
+      return next
+    })
+  })
+}
+
+export function removeDocument(tree: FamilyTree, id: Id): FamilyTree {
+  return touch(tree, { documents: tree.documents.filter((d) => d.id !== id) })
+}
+
+/** Dated documents in date order, then undated ones by title. */
+function byDocDate(a: DocumentItem, b: DocumentItem): number {
+  if (a.date && b.date) return a.date.localeCompare(b.date) || a.title.localeCompare(b.title)
+  if (a.date || b.date) return a.date ? -1 : 1
+  return a.title.localeCompare(b.title)
+}
+
+export function documentsForPerson(tree: FamilyTree, personId: Id): DocumentItem[] {
+  return tree.documents.filter((d) => d.personIds.includes(personId)).sort(byDocDate)
+}
+
+export function sortedDocuments(tree: FamilyTree): DocumentItem[] {
+  return [...tree.documents].sort(byDocDate)
 }
 
 // ---------- notes and to-dos ----------

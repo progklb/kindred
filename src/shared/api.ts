@@ -3,7 +3,7 @@
  * The preload script exposes an object of this shape as `window.kindred`.
  * Add a method here, implement it in src/main/ipc.ts, and expose it in src/preload.
  */
-import type { FamilyTree, Id, MediaItem, TreeSummary } from './model'
+import type { DocumentItem, FamilyTree, Id, MediaItem, TreeSummary } from './model'
 
 export type ThemeSource = 'system' | 'light' | 'dark'
 
@@ -18,6 +18,13 @@ export interface AddPhotosResult {
   /** Stored photos, not yet part of the tree: add them with ops.addMedia. */
   items: MediaItem[]
   /** Names of files that weren't supported images. */
+  skipped: string[]
+}
+
+export interface AddDocumentsResult {
+  /** Stored documents, not yet part of the tree: add them with ops.addDocuments. */
+  items: DocumentItem[]
+  /** Names of files that weren't a supported kind of document. */
   skipped: string[]
 }
 
@@ -37,6 +44,14 @@ export interface KindredApi {
   choosePhotos: (treeId: Id) => Promise<AddPhotosResult>
   /** Copies dropped image files (by path) into the tree's media folder. */
   addPhotoFiles: (treeId: Id, paths: string[]) => Promise<AddPhotosResult>
+  /** Shows an Open dialog for documents (mainly PDFs) and copies the chosen ones into the tree's media folder. */
+  chooseDocuments: (treeId: Id) => Promise<AddDocumentsResult>
+  /** Copies dropped document files (by path) into the tree's media folder. */
+  addDocumentFiles: (treeId: Id, paths: string[]) => Promise<AddDocumentsResult>
+  /** Opens a stored document in the computer's default app for it. */
+  openDocument: (treeId: Id, file: string) => Promise<void>
+  /** Saves a copy of a stored document. Resolves to the saved path, or null if cancelled. */
+  saveDocumentCopy: (treeId: Id, file: string, suggestedName: string) => Promise<string | null>
   /** The on-disk path of a dragged-in File (synchronous, provided by the preload). */
   pathForFile: (file: File) => string
   setThemeSource: (source: ThemeSource) => Promise<void>
@@ -53,5 +68,9 @@ export const IPC = {
   revealDataFolder: 'app:reveal-data',
   setThemeSource: 'app:theme',
   choosePhotos: 'media:choose',
-  addPhotoFiles: 'media:add-files'
+  addPhotoFiles: 'media:add-files',
+  chooseDocuments: 'docs:choose',
+  addDocumentFiles: 'docs:add-files',
+  openDocument: 'docs:open',
+  saveDocumentCopy: 'docs:save-copy'
 } as const satisfies Record<Exclude<keyof KindredApi, 'pathForFile'>, string>

@@ -2,7 +2,7 @@
  * Stores each tree ("profile") as its own human-readable JSON file, with its
  * photos in a folder beside it:
  *   <user data folder>/trees/<tree id>.kindred.json
- *   <user data folder>/trees/<tree id>.media/<photo files>
+ *   <user data folder>/trees/<tree id>.media/<photo and document files>
  * The on-disk layout is the same as an export, so a user can copy a tree file
  * and its .media folder out of this folder and they are already a valid export.
  */
@@ -10,8 +10,8 @@ import { promises as fs } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, normalize } from 'node:path'
 import { FILE_EXTENSION, SAFE_FILE_NAME, mediaFolderFor, parseFile, serialize, type ParseResult } from '@shared/format'
 import { newId, nowIso } from '@shared/ids'
-import { IMAGE_TYPES } from '@shared/media'
-import type { FamilyTree, Id, MediaItem, TreeSummary } from '@shared/model'
+import { DOCUMENT_TYPES, IMAGE_TYPES } from '@shared/media'
+import type { DocumentItem, FamilyTree, Id, MediaItem, TreeSummary } from '@shared/model'
 
 const exists = (p: string) => fs.access(p).then(() => true, () => false)
 const SAFE_ID = /^[\w-]+$/
@@ -71,7 +71,7 @@ export class TreeStore {
   private async removeUnusedMedia(tree: FamilyTree): Promise<void> {
     const dir = this.mediaDir(tree.id)
     if (!(await exists(dir))) return
-    const used = new Set(tree.media.map((m) => m.file))
+    const used = new Set([...tree.media.map((m) => m.file), ...tree.documents.map((d) => d.file)])
     for (const f of await fs.readdir(dir)) {
       if (!used.has(f)) await fs.rm(join(dir, f), { force: true })
     }
@@ -109,13 +109,38 @@ export class TreeStore {
     return { items, skipped }
   }
 
+  /** Copies document files (mainly PDFs) into the tree's media folder. Unsupported files are skipped and reported. */
+  async addDocumentFiles(treeId: Id, paths: string[]): Promise<{ items: DocumentItem[]; skipped: string[] }> {
+    const dir = this.mediaDir(treeId)
+    await fs.mkdir(dir, { recursive: true })
+    const items: DocumentItem[] = []
+    const skipped: string[] = []
+    for (const src of paths) {
+      const ext = extname(src).toLowerCase()
+      const mimeType = DOCUMENT_TYPES[ext]
+      const stat = await fs.stat(src).catch(() => null)
+      if (!mimeType || !stat?.isFile()) {
+        skipped.push(basename(src))
+        continue
+      }
+      const id = newId('doc')
+      const file = id + ext
+      await fs.copyFile(src, join(dir, file))
+      const originalName = basename(src)
+      const title = basename(src, extname(src)).replace(/[_]+/g, ' ').trim() || originalName
+      items.push({ id, file, mimeType, originalName, title, personIds: [], size: stat.size, createdAt: nowIso() })
+    }
+    return { items, skipped }
+  }
+
   /** Writes the tree to `filePath` and copies its photos into a ".media" folder beside it. */
   async exportTo(tree: FamilyTree, filePath: string): Promise<void> {
     const folder = mediaFolderFor(filePath)
-    if (tree.media.length) {
+    const files = [...tree.media, ...tree.documents]
+    if (files.length) {
       const outDir = join(dirname(filePath), folder)
       await fs.mkdir(outDir, { recursive: true })
-      for (const m of tree.media) {
+      for (const m of files) {
         const src = join(this.mediaDir(tree.id), m.file)
         if (await exists(src)) await fs.copyFile(src, join(outDir, m.file))
       }
@@ -133,10 +158,10 @@ export class TreeStore {
     const renamedId = await this.exists(tree.id)
     if (renamedId) tree.id = newId('tree')
 
-    if (tree.media.length) {
+    if (tree.media.length || tree.documents.length) {
       const folder = result.mediaFolder ? normalize(result.mediaFolder) : null
       const srcDir = folder && !isAbsolute(folder) && !folder.split(/[\\/]/).includes('..') ? join(dirname(filePath), folder) : null
-      if (!srcDir) warnings.push('The file lists photos but no usable "mediaFolder", so photos were not imported.')
+      if (!srcDir) warnings.push('The file lists photos or documents but no usable "mediaFolder", so they were not imported.')
       const destDir = this.mediaDir(tree.id)
       await fs.mkdir(destDir, { recursive: true })
       const kept: MediaItem[] = []
@@ -149,6 +174,17 @@ export class TreeStore {
           warnings.push(`Photo "${m.originalName ?? m.file}" was missing from ${result.mediaFolder}, so it was skipped.`)
         }
       }
+      const keptDocs: DocumentItem[] = []
+      for (const d of tree.documents) {
+        const src = srcDir ? join(srcDir, d.file) : null
+        if (src && (await exists(src))) {
+          await fs.copyFile(src, join(destDir, d.file))
+          keptDocs.push(d)
+        } else if (srcDir) {
+          warnings.push(`Document "${d.title}" was missing from ${result.mediaFolder}, so it was skipped.`)
+        }
+      }
+      tree.documents = keptDocs
       const keptIds = new Set(kept.map((m) => m.id))
       tree.media = kept
       for (const p of tree.people) {

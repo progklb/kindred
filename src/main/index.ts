@@ -31,7 +31,9 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      // Lets attached PDFs show in the app's built-in PDF viewer.
+      plugins: true
     }
   })
 

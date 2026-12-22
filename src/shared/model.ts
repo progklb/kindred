@@ -90,6 +90,34 @@ export interface Collection {
   createdAt: string
 }
 
+/**
+ * A document attached to people, such as a PDF of a web page about them, a
+ * certificate or a report. The file lives in the tree's media folder, beside
+ * its photos.
+ */
+export interface DocumentItem {
+  id: Id
+  /** File name inside the media folder, e.g. "doc_1a2b3c.pdf". */
+  file: string
+  mimeType: string
+  /** The file name it had when it was added. */
+  originalName?: string
+  /** A short name, e.g. "RAF service record". Defaults to the original file name. */
+  title: string
+  /** What it is and why it matters. */
+  description?: string
+  /** When it was written or published, as a partial date, with optional qualifier. */
+  date?: string
+  dateQualifier?: DateQualifier
+  /** Where it came from, e.g. the web page it was saved from. */
+  sourceUrl?: string
+  /** The people it's about. */
+  personIds: Id[]
+  /** Size of the file in bytes. */
+  size?: number
+  createdAt: string
+}
+
 export type NoteColor = 'yellow' | 'pink' | 'green' | 'blue'
 
 /**
@@ -149,6 +177,8 @@ export interface FamilyTree {
   collections: Collection[]
   /** Sticky notes and to-dos. Added in schema version 4. */
   notes: Note[]
+  /** Documents such as PDFs: saved web pages, certificates, reports. Added in schema version 5. */
+  documents: DocumentItem[]
   createdAt: string
   updatedAt: string
 }
