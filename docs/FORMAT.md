@@ -5,7 +5,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 
 - File extension: `.kindred.json`
 - Format id: `"format": "kindred.family-tree"`
-- Current schema version: `4` (older files are upgraded automatically when imported or opened)
+- Current schema version: `5` (older files are upgraded automatically when imported or opened)
 - Machine-checkable schema: [`kindred-tree.schema.json`](kindred-tree.schema.json)
 - A complete example: [`example.kindred.json`](example.kindred.json)
 
@@ -14,7 +14,7 @@ format, so a file can be read by a person, a script or an AI without the app.
 ```jsonc
 {
   "format": "kindred.family-tree",   // always this value
-  "schemaVersion": 4,                // layout version (see "Versioning")
+  "schemaVersion": 5,                // layout version (see "Versioning")
   "about": "A family tree exported from Kindred…",  // plain-English summary, ignored on import
   "exportedAt": "2026-12-09T20:00:00.000Z",
   "app": { "name": "Kindred", "version": "0.1.0" },
@@ -29,6 +29,7 @@ format, so a file can be read by a person, a script or an AI without the app.
     "media": [ /* Photo */ ],
     "collections": [ /* Collection */ ],
     "notes": [ /* Note */ ],
+    "documents": [ /* Document */ ],
     "createdAt": "…", "updatedAt": "…"
   }
 }
@@ -136,6 +137,31 @@ collection about the whole family. Deleting a collection keeps its photos.
 Any photo a person is tagged in can be one of their portraits, listed in that
 person's `portraitMediaIds`. The first is their main portrait, shown on the tree.
 
+## Documents
+
+`tree.documents` lists files attached to people, mainly PDFs: saved web
+pages, certificates, service records, newspaper cuttings. Each file sits in
+the `mediaFolder` beside the photos.
+
+```json
+{ "id": "doc_1", "file": "doc_1.pdf", "mimeType": "application/pdf", "title": "RAF service record",
+  "originalName": "service-record.pdf", "date": "1945", "sourceUrl": "https://example.org/records/123",
+  "description": "Copied from the archive's website.", "personIds": ["per_geoff"], "size": 204800,
+  "createdAt": "2026-12-22T09:00:00.000Z" }
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Unique within the tree. |
+| `file` | yes | Plain file name in the `mediaFolder`, unique among photos and documents. |
+| `mimeType` | yes | e.g. `application/pdf`. PDFs show inside Kindred; other kinds open in the computer's own app. |
+| `title` | yes | A short name for the document. |
+| `originalName`, `description`, `sourceUrl`, `size` | no | The file's original name, notes, where it came from and its size in bytes. |
+| `date`, `dateQualifier` | no | When it was written or published, as for photos. |
+| `personIds` | yes | Who it's about (may be empty). |
+
+Kindred accepts PDF, TXT, MD, RTF, DOC, DOCX, ODT, Pages, XLS, XLSX, CSV, HTML, MHTML and webarchive files.
+
 ## Notes and to-dos
 
 `tree.notes` holds sticky notes: reminders such as "Scan Grandad's army
@@ -177,7 +203,7 @@ migration step (`MIGRATIONS` in `src/shared/format.ts`) that upgrades the
 previous version. Old exports therefore keep importing into new versions of
 the app. History: v1 people and relationships; v2 added photos (`media`,
 single `portraitMediaId`); v3 added `collections`, `collectionIds` and
-several portraits (`portraitMediaIds`); v4 added `notes`. A file with a *newer* version than the app understands is refused
+several portraits (`portraitMediaIds`); v4 added `notes`; v5 added `documents`. A file with a *newer* version than the app understands is refused
 with a message asking you to update Kindred.
 
 ## Writing a file by hand (or with an AI)
@@ -187,8 +213,8 @@ The minimum valid file is:
 ```json
 {
   "format": "kindred.family-tree",
-  "schemaVersion": 4,
-  "tree": { "id": "my-tree", "name": "My tree", "people": [], "relationships": [], "media": [], "collections": [], "notes": [] }
+  "schemaVersion": 5,
+  "tree": { "id": "my-tree", "name": "My tree", "people": [], "relationships": [], "media": [], "collections": [], "notes": [], "documents": [] }
 }
 ```
 

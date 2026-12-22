@@ -15,8 +15,8 @@
       "description": "Identifies the file as a Kindred tree."
     },
     "schemaVersion": {
-      "const": 4,
-      "description": "Layout version. Newer apps upgrade older versions on import (v1 had no photos; v2 had no collections and one portrait per person; v3 had no notes)."
+      "const": 5,
+      "description": "Layout version. Newer apps upgrade older versions on import (v1 had no photos; v2 had no collections and one portrait per person; v3 had no notes; v4 had no documents)."
     },
     "about": {
       "type": "string",
@@ -233,7 +233,8 @@
         "relationships",
         "media",
         "collections",
-        "notes"
+        "notes",
+        "documents"
       ],
       "properties": {
         "id": {
@@ -288,6 +289,13 @@
             "$ref": "#/$defs/note"
           },
           "description": "Sticky notes and to-dos. Added in schema version 4."
+        },
+        "documents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/document"
+          },
+          "description": "Documents such as PDFs attached to people. Their files are in the mediaFolder. Added in schema version 5."
         },
         "createdAt": {
           "type": "string",
@@ -433,6 +441,74 @@
           "type": "string",
           "format": "date-time",
           "description": "When it was ticked off."
+        }
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": [
+        "id",
+        "file",
+        "mimeType",
+        "title",
+        "personIds",
+        "createdAt"
+      ],
+      "additionalProperties": false,
+      "description": "A document (mainly PDF) attached to people, such as a saved web page, certificate or report.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "file": {
+          "type": "string",
+          "pattern": "^[\\w-]+(\\.[\\w-]+)*$",
+          "description": "File name inside the mediaFolder, e.g. doc_1a2b.pdf. Unique among photos and documents."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "e.g. application/pdf"
+        },
+        "originalName": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "date": {
+          "$ref": "#/$defs/partialDate",
+          "description": "When the photo was taken."
+        },
+        "dateQualifier": {
+          "enum": [
+            "exact",
+            "about",
+            "before",
+            "after"
+          ]
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Where it came from, e.g. the web page it was saved from."
+        },
+        "personIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "The people it's about."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "File size in bytes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     }
