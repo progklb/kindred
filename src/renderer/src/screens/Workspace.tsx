@@ -18,6 +18,7 @@ import { PersonPanel } from '../components/PersonPanel'
 import { PhotoViewer, type PhotoEdit } from '../components/PhotoViewer'
 import { CollectionDialog, type CollectionDraft } from '../components/CollectionDialog'
 import { PhotoLibrary, type LibraryView } from './PhotoLibrary'
+import { DocumentLibrary, type DocumentsView } from './DocumentLibrary'
 import { ContextMenu } from '../components/ContextMenu'
 import { DocumentViewer } from '../components/DocumentViewer'
 import { NoteDialog, type NoteDraft } from '../components/NoteDialog'
@@ -46,7 +47,8 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
   const [focusId, setFocusId] = useState<Id | undefined>(initial.homePersonId ?? initial.people[0]?.id)
   const [form, setForm] = useState<FormState | null>(null)
   const [linking, setLinking] = useState(false)
-  const [mode, setMode] = useState<'tree' | 'photos'>('tree')
+  const [mode, setMode] = useState<'tree' | 'photos' | 'documents'>('tree')
+  const [docsView, setDocsView] = useState<DocumentsView>({ kind: 'all' })
   const [libraryView, setLibraryView] = useState<LibraryView>({ kind: 'all' })
   /** The open photo, the list the arrows step through, and whose panel it came from. */
   const [viewing, setViewing] = useState<{ id: Id; list: Id[]; personId?: Id } | null>(null)
@@ -308,6 +310,7 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
           <div className="segmented mode-switch no-drag" role="tablist">
             <button role="tab" aria-selected={mode === 'tree'} className={mode === 'tree' ? 'on' : ''} onClick={() => setMode('tree')}><Icon name="tree" size={15} /> Family tree</button>
             <button role="tab" aria-selected={mode === 'photos'} className={mode === 'photos' ? 'on' : ''} onClick={() => setMode('photos')}><Icon name="image" size={15} /> Photos</button>
+            <button role="tab" aria-selected={mode === 'documents'} className={mode === 'documents' ? 'on' : ''} onClick={() => setMode('documents')}><Icon name="file" size={15} /> Documents</button>
           </div>
           <span className={`save-status ${doc.status}`}>{statusText}</span>
         </div>
@@ -324,7 +327,15 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
         </div>
       </header>
 
-      {mode === 'photos' ? (
+      {mode === 'documents' ? (
+        <div className="workspace-body">
+          <DocumentLibrary tree={tree} view={docsView} onView={setDocsView}
+            onOpen={(d) => setViewingDoc(d.id)}
+            onAdd={(personId) => addDocs(api.chooseDocuments(tree.id), personId)}
+            onDrop={(files, personId) => dropPhotos(files, { personId })}
+            onGoToPerson={(id) => { setFocusId(id); setMode('tree') }} />
+        </div>
+      ) : mode === 'photos' ? (
         <div className="workspace-body">
           <PhotoLibrary tree={tree} view={libraryView} onView={setLibraryView}
             onOpen={(id, list) => openPhoto(id, list)}

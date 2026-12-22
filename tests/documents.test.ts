@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FORMAT_ID, parseFile, serialize } from '@shared/format'
-import { addDocuments, addPerson, createTree, documentsForPerson, emptyPersonDraft, removeDocument, removePerson, sortedDocuments, updateDocument } from '@shared/ops'
+import { addDocuments, addPerson, peopleWithDocuments, searchDocuments, unlinkedDocuments, createTree, documentsForPerson, emptyPersonDraft, removeDocument, removePerson, sortedDocuments, updateDocument } from '@shared/ops'
 import type { DocumentItem } from '@shared/model'
 
 const doc = (id: string, title: string, extra: Partial<DocumentItem> = {}): DocumentItem => ({
@@ -62,5 +62,22 @@ describe('documents in files', () => {
     const { tree, warnings } = parseFile(JSON.stringify(v5))
     expect(tree.documents).toEqual([{ id: 'd1', file: 'd1.pdf', mimeType: 'application/octet-stream', title: 'd1.pdf', personIds: [], createdAt: expect.any(String) }])
     expect(warnings).toHaveLength(2)
+  })
+})
+
+describe('the documents tab', () => {
+  it('finds unlinked documents, people with documents, and searches', () => {
+    const { tree, geoff, maud } = setup()
+    const t = addDocuments(tree, [
+      doc('d1', 'RAF service record', { personIds: [geoff.id], sourceUrl: 'https://archive.org/raf' }),
+      doc('d2', 'Wedding notice', { personIds: [geoff.id, maud.id], description: 'Gazette, June 1946' }),
+      doc('d3', 'Parish register')
+    ])
+    expect(unlinkedDocuments(t).map((d) => d.id)).toEqual(['d3'])
+    expect(peopleWithDocuments(t).map((x) => [x.person.givenNames, x.count])).toEqual([['Geoffrey', 2], ['Maud', 1]])
+    expect(searchDocuments(t, t.documents, 'gazette 1946').map((d) => d.id)).toEqual(['d2'])
+    expect(searchDocuments(t, t.documents, 'maud').map((d) => d.id)).toEqual(['d2'])
+    expect(searchDocuments(t, t.documents, 'archive').map((d) => d.id)).toEqual(['d1'])
+    expect(searchDocuments(t, t.documents, '  ')).toHaveLength(3)
   })
 })

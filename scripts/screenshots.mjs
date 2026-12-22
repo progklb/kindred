@@ -123,6 +123,12 @@ const docs = [
   { id: 'd_obit', title: 'Obituary, Thornbury Gazette', personIds: ['george', 'dorothy'], date: '2004-10', sourceUrl: 'https://example.org/gazette/obituaries/ashworth',
     html: page('George Ashworth, 1928–2004', 'Thornbury Gazette', para('Signalman, gardener and letter-writer, George Ashworth has died at home on Mill Lane, aged 76.') + para('He is survived by his son Michael, his grandchildren Clara and James, and two great-grandchildren.')) }
 ]
+docs.push(
+  { id: 'd_wedding', title: 'Wedding notice, Whitaker and Holt', personIds: ['arthur', 'rose'], date: '1951-06', sourceUrl: 'https://example.org/gazette/1951/notices',
+    description: 'Newspaper notice of Arthur and Rose’s wedding at St Mary’s.', html: page('Marriages', 'Thornbury Gazette, June 1951', para('Whitaker–Holt. At St Mary’s, Arthur Whitaker to Rose Holt. Invented for the Kindred screenshots.')) },
+  { id: 'd_census', title: '1921 census search notes', personIds: [], description: 'Ashworth households to check.',
+    html: page('1921 census: Ashworths to check', 'Research notes', para('Church Street bakery household; Mill Lane cottages. Invented for the Kindred screenshots.')) }
+)
 const docItems = docs.map(({ html, ...d }) => ({ ...d, file: `${d.id}.pdf`, mimeType: 'application/pdf', originalName: `${d.title}.pdf`, size: 48000, createdAt: at(4) }))
 
 const writeTree = (tree, folder) => writeFileSync(join(trees, `${tree.id}.kindred.json`), JSON.stringify({
@@ -203,6 +209,10 @@ try {
   await win.waitForTimeout(1500)
   await shot('document-viewer')
   await win.keyboard.press('Escape')
+  await win.click('.mode-switch button:has-text("Documents")')
+  await win.waitForSelector('.doc-card')
+  await shot('documents-tab')
+  await win.click('.mode-switch button:has-text("Family tree")')
   await win.mouse.dblclick(edge.x - 140, edge.y + 400)
   await theme('Light')
   await win.click('.people-list button:has-text("Clara")')

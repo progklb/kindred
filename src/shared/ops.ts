@@ -364,6 +364,29 @@ export function sortedDocuments(tree: FamilyTree): DocumentItem[] {
   return [...tree.documents].sort(byDocDate)
 }
 
+/** Documents not linked to anyone. */
+export function unlinkedDocuments(tree: FamilyTree): DocumentItem[] {
+  return sortedDocuments(tree).filter((d) => !d.personIds.length)
+}
+
+/** Documents whose title, notes, source, file name or people match every word of the query. */
+export function searchDocuments(tree: FamilyTree, docs: DocumentItem[], query: string): DocumentItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return docs
+  return docs.filter((d) => {
+    const people = d.personIds.map((id) => personById(tree, id)).filter(Boolean).map((p) => displayName(p!))
+    const text = [d.title, d.description, d.sourceUrl, d.originalName, ...people].filter(Boolean).join(' ').toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+}
+
+/** People with at least one document, with how many, in name order. */
+export function peopleWithDocuments(tree: FamilyTree): { person: Person; count: number }[] {
+  const counts = new Map<Id, number>()
+  for (const d of tree.documents) for (const id of d.personIds) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return searchPeople(tree, '').filter((p) => counts.has(p.id)).map((person) => ({ person, count: counts.get(person.id)! }))
+}
+
 // ---------- notes and to-dos ----------
 
 function unpin(n: Note): Note {

@@ -13,7 +13,8 @@ A friendly personal family tree app for Mac and Windows.
   "Family photos" or "Dad's youth". Browse everything in the Photos view.
 - **Documents**: attach PDFs and other files to anyone, such as saved web
   pages, certificates or reports, each with a title, date, source link and
-  notes. PDFs open right inside Kindred. Drag files onto a person to attach them.
+  notes. PDFs open right inside Kindred. Drag files onto a person to attach them,
+  and find everything in the Documents tab.
 - **Sticky notes and to-dos**: right-click anyone to leave yourself a note
   ("scan Grandad's army album"). It sticks to their card in the tree and shows in a
   to-do list you can tick off. Right-click empty space for a general note.
@@ -34,7 +35,7 @@ The family and pictures shown here are invented.
 | **Sticky notes and to-dos**<br>![Notes stuck to people's cards, a to-do list and the right-click menu](docs/screenshots/notes-and-todos.png) | **Dark theme**<br>![Family view in the dark theme](docs/screenshots/family-tree-dark.png) |
 | **Photo library**<br>![All photos in a tree, with collections listed at the side](docs/screenshots/photo-library.png) | **Photo details**<br>![A photo with its description, date, tagged people and collections](docs/screenshots/photo-viewer.png) |
 | **Collections**<br>![A photo collection called Dad's youth, in the dark theme](docs/screenshots/photo-collection-dark.png) | **Separate trees**<br>![Home screen listing three separate trees](docs/screenshots/my-trees.png) |
-| **Documents**<br>![A PDF open beside its title, date, source and the people it's about](docs/screenshots/document-viewer.png) | **A person's documents**<br>![The person panel listing three documents](docs/screenshots/documents-panel.png) |
+| **Documents**<br>![A PDF open beside its title, date, source and the people it's about](docs/screenshots/document-viewer.png) | **The Documents tab**<br>![Every document in the tree, by person, with search](docs/screenshots/documents-tab.png) |
 | **Editing a person**<br>![The form for editing a person's details](docs/screenshots/edit-person.png) |  |
 
 ## Running it
