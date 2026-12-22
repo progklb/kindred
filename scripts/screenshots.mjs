@@ -108,10 +108,27 @@ add('m_dad1', sea('#d8cfb8', fig(450, 430, .75, '#6a5c48', '#3c2f25', S1), sepia
 add('m_dad2', hills(fig(420, 430, 1, '#57503f', '#3c2f25', S1) + fig(530, 440, .95, '#776a52', '#54463a', S1), sepia), ['michael', 'george'], { date: '1971', dateQualifier: 'about', description: 'Walking the moors with Grandad', collectionIds: ['col_youth'] })
 add('m_dad3', garden(fig(350, 410, 1, '#6a5c48', '#75695a', S1) + fig(445, 415, .95, '#8b7c62', '#8d8172', S1) + fig(520, 470, .6, '#57503f', '#3c2f25', S1), sepia), ['michael', 'dorothy', 'george'], { date: '1959', description: 'Outside the house on Mill Lane', collectionIds: ['col_youth', 'col_family'] })
 
+// Invented documents, printed to PDF by the app once it's running.
+const page = (title, kicker, body) => `<html><head><title>${title}</title></head><body style="font-family: Georgia, serif; margin: 56px 64px; color: #222">
+  <div style="font: 600 11px Helvetica, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8a6d3b">${kicker}</div>
+  <h1 style="font-size: 30px; margin: 8px 0 18px">${title}</h1>${body}</body></html>`
+const para = (t) => `<p style="font-size: 15px; line-height: 1.6; margin: 0 0 14px">${t}</p>`
+const docs = [
+  { id: 'd_signal', title: 'Thornbury Junction signal box, 1963', personIds: ['george'], date: '1963-02', sourceUrl: 'https://example.org/thornbury/signal-box',
+    description: 'Local history society page about the night of the flood. Mentions George by name.',
+    html: page('The night the line flooded', 'Thornbury Local History Society', para('On the night of 14 February 1963, heavy rain brought the river over the embankment north of Thornbury Junction.') + para('Signalman George Ashworth, finding the telephone line dead, walked four miles along the track to warn the next station. No train was lost.') + para('This account was collected from railway staff in 1988. Every name and place here is invented for the Kindred screenshots.')) },
+  { id: 'd_logbook', title: 'Signal box logbook, winter 1962–63', personIds: ['george'], date: '1963', dateQualifier: 'about',
+    description: 'Scanned pages from George’s logbook.',
+    html: page('Logbook extracts', 'Thornbury Junction', para('Snow on the line from 6 a.m. Up goods held 40 minutes.') + para('Points frozen; cleared with hot ashes. Down passenger away 7:52.')) },
+  { id: 'd_obit', title: 'Obituary, Thornbury Gazette', personIds: ['george', 'dorothy'], date: '2004-10', sourceUrl: 'https://example.org/gazette/obituaries/ashworth',
+    html: page('George Ashworth, 1928–2004', 'Thornbury Gazette', para('Signalman, gardener and letter-writer, George Ashworth has died at home on Mill Lane, aged 76.') + para('He is survived by his son Michael, his grandchildren Clara and James, and two great-grandchildren.')) }
+]
+const docItems = docs.map(({ html, ...d }) => ({ ...d, file: `${d.id}.pdf`, mimeType: 'application/pdf', originalName: `${d.title}.pdf`, size: 48000, createdAt: at(4) }))
+
 const writeTree = (tree, folder) => writeFileSync(join(trees, `${tree.id}.kindred.json`), JSON.stringify({
-  format: 'kindred.family-tree', schemaVersion: 4, mediaFolder: folder, tree: { relationships: [], media: [], collections: [], notes: [], createdAt: at(30), ...tree }
+  format: 'kindred.family-tree', schemaVersion: 5, mediaFolder: folder, tree: { relationships: [], media: [], collections: [], notes: [], documents: [], createdAt: at(30), ...tree }
 }))
-writeTree({ id: 'tree_demo', name: 'The Ashworth family', description: 'My side, back to the 1920s', homePersonId: 'clara', people, relationships, collections, notes, media: art.map((a) => a.item), updatedAt: at(0) }, 'tree_demo.media')
+writeTree({ id: 'tree_demo', name: 'The Ashworth family', description: 'My side, back to the 1920s', homePersonId: 'clara', people, relationships, collections, notes, documents: docItems, media: art.map((a) => a.item), updatedAt: at(0) }, 'tree_demo.media')
 writeTree({ id: 'tree_reyes', name: 'The Reyes family', description: 'Daniel’s side', people: people.slice(1, 4), updatedAt: at(2) })
 writeTree({ id: 'tree_friend', name: 'Okafor family history', description: 'Helping Ada with hers', people: people.slice(0, 2), updatedAt: at(5) })
 
@@ -124,6 +141,16 @@ try {
   win.on('pageerror', (e) => errors.push(e.message))
   win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await win.setViewportSize({ width: 1440, height: 900 })
+  for (const d of docs) {
+    const pdf = await app.evaluate(async ({ BrowserWindow }, html) => {
+      const w = new BrowserWindow({ show: false })
+      await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+      const out = await w.webContents.printToPDF({ pageSize: 'A4' })
+      w.destroy()
+      return out.toString('base64')
+    }, d.html)
+    writeFileSync(join(media, `${d.id}.pdf`), Buffer.from(pdf, 'base64'))
+  }
   for (const { id, pic } of art) {
     const url = await win.evaluate(async (src) => {
       const img = new Image()
@@ -169,6 +196,12 @@ try {
   await shot('life-story-panel')
   await win.click('.panel .read-more')
   await shot('life-story-dark')
+  await win.keyboard.press('Escape')
+  await shot('documents-panel')
+  await win.click('.panel .doc-row:has-text("signal box, 1963")')
+  await win.waitForSelector('.doc-frame')
+  await win.waitForTimeout(1500)
+  await shot('document-viewer')
   await win.keyboard.press('Escape')
   await win.mouse.dblclick(edge.x - 140, edge.y + 400)
   await theme('Light')

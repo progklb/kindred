@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ThemeSource } from '@shared/api'
-import type { Collection, FamilyTree, Id, MediaItem, Note } from '@shared/model'
-import type { AddPhotosResult } from '@shared/api'
+import type { Collection, DocumentItem, FamilyTree, Id, MediaItem, Note } from '@shared/model'
+import type { AddDocumentsResult, AddPhotosResult } from '@shared/api'
+import { DOCUMENT_TYPES } from '@shared/media'
 import {
-  addNote, openNotes, removeNote, updateNote,
+  addNote, openNotes, removeNote, updateNote, addDocuments, removeDocument, updateDocument, type DocumentPatch,
   addMedia, createCollection, removeCollection, removeMedia, setMainPortrait, setPortrait, updateCollection, updateMedia,
   addPerson, addRelative, displayName, emptyPersonDraft, lifespan, linkParentChild, linkPartners, parentsOf,
   partnersOf, personById, removePerson, removeRelationship, searchPeople, setHomePerson, updatePartnership,
@@ -18,6 +19,7 @@ import { PhotoViewer, type PhotoEdit } from '../components/PhotoViewer'
 import { CollectionDialog, type CollectionDraft } from '../components/CollectionDialog'
 import { PhotoLibrary, type LibraryView } from './PhotoLibrary'
 import { ContextMenu } from '../components/ContextMenu'
+import { DocumentViewer } from '../components/DocumentViewer'
 import { NoteDialog, type NoteDraft } from '../components/NoteDialog'
 import { TodoPanel } from '../components/TodoPanel'
 import { ThemeToggle } from '../components/ThemeToggle'
@@ -50,6 +52,7 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
   const [viewing, setViewing] = useState<{ id: Id; list: Id[]; personId?: Id } | null>(null)
   const [collectionForm, setCollectionForm] = useState<{ editing?: Collection; personIds?: Id[] } | null>(null)
   const [query, setQuery] = useState('')
+  const [viewingDoc, setViewingDoc] = useState<Id | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; personId?: Id } | null>(null)
   const [noteForm, setNoteForm] = useState<{ note?: Note; personId?: Id } | null>(null)
   const [showTodos, setShowTodos] = useState(() => localStorage.getItem('kindred.showTodos') !== 'false')
@@ -158,8 +161,53 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
     }
   }
   const choosePhotos = (opts: { personId?: Id; collectionId?: Id }) => addPhotos(api.choosePhotos(tree.id), opts)
-  const dropPhotos = (files: File[], opts: { personId?: Id; collectionId?: Id }) =>
-    addPhotos(api.addPhotoFiles(tree.id, files.map((f) => api.pathForFile(f)).filter(Boolean)), opts)
+  /** Dropped files: documents (PDFs etc.) are attached as documents, everything else is tried as a photo. */
+  const dropPhotos = (files: File[], opts: { personId?: Id; collectionId?: Id }) => {
+    const paths = files.map((f) => api.pathForFile(f)).filter(Boolean)
+    const isDoc = (p: string) => p.includes('.') && p.slice(p.lastIndexOf('.')).toLowerCase() in DOCUMENT_TYPES
+    const docs = paths.filter(isDoc)
+    const images = paths.filter((p) => !isDoc(p))
+    if (docs.length) addDocs(api.addDocumentFiles(tree.id, docs), opts.personId)
+    if (images.length) addPhotos(api.addPhotoFiles(tree.id, images), opts)
+  }
+
+  const addDocs = async (pending: Promise<AddDocumentsResult>, personId?: Id) => {
+    try {
+      const { items, skipped } = await pending
+      if (items.length) {
+        apply((t) => addDocuments(t, items, { personId }))
+        const who = personById(tree, personId)
+        ui.toast(`Added ${items.length === 1 ? `“${items[0].title}”` : `${items.length} documents`}${who ? ` to ${displayName(who)}` : ''}.`, 'success')
+        if (items.length === 1) setViewingDoc(items[0].id)
+      }
+      if (skipped.length) ui.toast(`Skipped ${skipped.join(', ')}: that kind of file can't be attached.`, 'error')
+    } catch (err) {
+      ui.toast(`Couldn't add documents: ${(err as Error).message}`, 'error')
+    }
+  }
+  const saveDoc = (id: Id, patch: DocumentPatch) => apply((t) => updateDocument(t, id, patch))
+  const openDocExternally = (d: DocumentItem) => api.openDocument(tree.id, d.file).catch((err) => ui.toast(`Couldn't open it: ${(err as Error).message}`, 'error'))
+  const saveDocCopy = async (d: DocumentItem) => {
+    try {
+      const ext = d.file.slice(d.file.lastIndexOf('.'))
+      const path = await api.saveDocumentCopy(tree.id, d.file, d.title.toLowerCase().endsWith(ext) ? d.title : d.title + ext)
+      if (path) ui.toast(`Saved a copy to ${path}`, 'success')
+    } catch (err) {
+      ui.toast(`Couldn't save a copy: ${(err as Error).message}`, 'error')
+    }
+  }
+  const deleteDoc = async (id: Id) => {
+    const d = tree.documents.find((x) => x.id === id)
+    const ok = await ui.confirm({
+      title: 'Delete document?',
+      message: <>This removes “{d?.title}” from the tree. You can undo with ⌘Z / Ctrl+Z.</>,
+      confirmLabel: 'Delete document',
+      danger: true
+    })
+    if (!ok) return
+    setViewingDoc(null)
+    apply((t) => removeDocument(t, id))
+  }
 
   const openPhoto = (id: Id, list: MediaItem[], personId?: Id) => setViewing({ id, list: list.map((m) => m.id), personId })
 
@@ -356,7 +404,9 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
             onNewCollection: () => setCollectionForm({ personIds: [focus.id] }),
             onAddNote: () => setNoteForm({ personId: focus.id }),
             onEditNote: (note) => setNoteForm({ note }),
-            onToggleNote: toggleNote
+            onToggleNote: toggleNote,
+            onAddDocuments: () => addDocs(api.chooseDocuments(tree.id), focus.id),
+            onOpenDocument: (d) => setViewingDoc(d.id)
           }} />
         )}
       </div>
@@ -382,6 +432,7 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
               { label: 'Add a note…', icon: 'note', onClick: () => setNoteForm({ personId: p.id }) },
               { label: 'Edit details…', icon: 'edit', onClick: () => { setFocusId(p.id); setForm({ mode: 'edit', id: p.id }) } },
               { label: 'Add photos…', icon: 'image', onClick: () => choosePhotos({ personId: p.id }) },
+              { label: 'Attach documents…', icon: 'file', onClick: () => addDocs(api.chooseDocuments(tree.id), p.id) },
               { label: 'Centre the tree here', icon: 'tree', onClick: () => setFocusId(p.id) }
             ] : [
               { label: 'Add a general note…', icon: 'note', onClick: () => setNoteForm({}) },
@@ -390,6 +441,10 @@ export function Workspace({ initial, theme, onTheme, onClose }: {
             ]} />
         )
       })()}
+      {viewingDoc && tree.documents.some((d) => d.id === viewingDoc) && (
+        <DocumentViewer key={viewingDoc} tree={tree} doc={tree.documents.find((d) => d.id === viewingDoc)!}
+          onSave={saveDoc} onOpen={openDocExternally} onSaveCopy={saveDocCopy} onDelete={deleteDoc} onClose={() => setViewingDoc(null)} />
+      )}
       {noteForm && (
         <NoteDialog tree={tree} note={noteForm.note} personId={noteForm.personId}
           onSave={saveNote} onCancel={() => setNoteForm(null)}

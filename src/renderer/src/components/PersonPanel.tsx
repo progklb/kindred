@@ -1,12 +1,13 @@
-import type { FamilyTree, Id, LifeEvent, MediaItem, Note, Partnership, PartnershipKind, Person } from '@shared/model'
+import type { DocumentItem, FamilyTree, Id, LifeEvent, MediaItem, Note, Partnership, PartnershipKind, Person } from '@shared/model'
 import { NoteRow } from './TodoPanel'
 import { formatEventDate } from '@shared/dates'
-import { childrenOf, collectionsForPerson, notesForPerson, displayName, findPartnership, lifespan, mediaForPerson, mediaInCollection, portraitsFor, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
+import { childrenOf, collectionsForPerson, documentsForPerson, notesForPerson, displayName, findPartnership, lifespan, mediaForPerson, mediaInCollection, portraitsFor, parentsOf, partnersOf, siblingsOf, type RelativeRole } from '@shared/ops'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from './Avatar'
 import { PhotoGrid } from './PhotoGrid'
 import { Icon } from './Icon'
 import { RichText } from './RichText'
+import { DocumentList } from './DocumentViewer'
 import { StoryReader } from './StoryReader'
 import { readingMinutes } from '@shared/richtext'
 
@@ -33,6 +34,8 @@ export interface PanelActions {
   onAddNote: () => void
   onEditNote: (note: Note) => void
   onToggleNote: (note: Note) => void
+  onAddDocuments: () => void
+  onOpenDocument: (doc: DocumentItem) => void
 }
 
 function Fact({ label, value }: { label: string; value?: string }) {
@@ -134,6 +137,7 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
     tree.relationships.find((r) => r.type === 'parent-child' && r.parentId === parentId && r.childId === childId)!.id
   const name = displayName(person)
   const photos = mediaForPerson(tree, person.id)
+  const documents = documentsForPerson(tree, person.id)
   const portraits = portraitsFor(tree, person)
   const collections = collectionsForPerson(tree, person.id)
   const [filter, setFilter] = useState<'all' | 'portraits' | Id>('all')
@@ -167,7 +171,7 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
         setDropping(false)
         actions.onDropPhotos([...e.dataTransfer.files], filterCollection)
       }}>
-      {dropping && <div className="drop-hint">Drop photos to add them to {name}</div>}
+      {dropping && <div className="drop-hint">Drop photos or documents to add them to {name}</div>}
       <div className="panel-head">
         <button className={`panel-avatar-btn sex-${person.sex}`} title={portraits.length ? 'Open portraits' : 'Add a photo'}
           onClick={() => (portraits.length ? actions.onOpenPhoto(portraits[0].id, portraits) : actions.onAddPhotos())}>
@@ -209,6 +213,16 @@ export function PersonPanel({ tree, person, actions }: { tree: FamilyTree; perso
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="documents">
+        <div className="section-head">
+          <h3>Documents</h3>
+          <button className="add-link" onClick={actions.onAddDocuments} title="Attach PDFs or other documents about this person"><Icon name="plus" size={14} /> Add</button>
+        </div>
+        {documents.length > 0
+          ? <DocumentList tree={tree} docs={documents} onOpen={actions.onOpenDocument} />
+          : <p className="hint empty-hint">Attach PDFs such as saved web pages, certificates or reports. Tip: to save a web page, print it and choose Save as PDF.</p>}
       </section>
 
       <section className="photos">
